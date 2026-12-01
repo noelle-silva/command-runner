@@ -141,7 +141,10 @@ fn main() {
         }
     };
     let desktop_identifier = launch.desktop_identifier(desktop_identifier());
-    launch.configure_isolated_webview_dir();
+    if let Err(error) = launch.configure_webview_dir() {
+        eprintln!("[command-runner] {error}");
+        std::process::exit(1);
+    }
     if single_instance::forward_to_existing_instance(&fw_args, &desktop_identifier) {
         return;
     }

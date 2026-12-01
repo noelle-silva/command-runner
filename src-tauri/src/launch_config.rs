@@ -54,17 +54,21 @@ impl LaunchConfig {
         self.data_dir.as_deref()
     }
 
-    /// 指定了数据目录时，内嵌浏览器内核的数据也放进去。
-    pub(crate) fn configure_isolated_webview_dir(&self) {
-        let Some(base_dir) = self.data_dir_override() else {
-            return;
-        };
-        if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
-            return;
+    /// 实例根目录：指定了数据目录就用它，否则以程序本体为锚。
+    pub(crate) fn instance_root(&self) -> Result<PathBuf, String> {
+        match self.data_dir_override() {
+            Some(dir) => Ok(dir.to_path_buf()),
+            None => crate::app_layout::default_instance_root(),
         }
-        let webview_dir = base_dir.join("webview2");
-        let _ = fs::create_dir_all(&webview_dir);
+    }
+
+    /// 内嵌浏览器内核的数据始终放在实例根目录下，不落到系统盘。
+    pub(crate) fn configure_webview_dir(&self) -> Result<(), String> {
+        let webview_dir = self.instance_root()?.join("webview2");
+        fs::create_dir_all(&webview_dir)
+            .map_err(|e| format!("创建浏览器内核数据目录 {} 失败: {e}", webview_dir.display()))?;
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", webview_dir);
+        Ok(())
     }
 }
 
