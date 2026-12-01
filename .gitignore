@@ -34,6 +34,9 @@ npm-debug.log*
 .env.*
 !.env.example
 
+# ---------- 本地启动配置（由 launch/launch.example.json 复制或开分支时生成）----------
+launch/launch.local.json
+
 # ---------- 编辑器与系统 ----------
 .vs/
 .vscode/*

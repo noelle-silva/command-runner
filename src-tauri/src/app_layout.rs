@@ -20,7 +20,7 @@ fn default_data_dir_from_exe_dir(exe_dir: &Path) -> Result<PathBuf, String> {
     Ok(container_dir.join(DATA_DIR_NAME))
 }
 
-fn current_exe_dir() -> Result<PathBuf, String> {
+pub(crate) fn current_exe_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("读取当前程序路径失败: {e}"))?;
     exe.parent()
         .map(Path::to_path_buf)

@@ -25,8 +25,11 @@
 
 ## 常用命令
 
+多开（同一台机器同时跑多份互不干扰）见 [launch/README.md](launch/README.md)。
+
 ```powershell
 npm run build:backend      # 构建 Go sidecar
+npm run tauri:dev          # 开发启动（端口按 launch/launch.local.json 对齐）
 npm run build:ui           # backend + vite + resources
 npm run build:exe:dev      # dev exe
 npm run build:app:dev      # dev staging 容器
