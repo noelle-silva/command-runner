@@ -49,6 +49,3 @@ Desktop.ini
 # ---------- 临时工作区 ----------
 .tmp/
 .worktrees/
-
-# ---------- 正式打包构建输出（.dev-tools/package/package.mjs 写入）----------
-.release-build/

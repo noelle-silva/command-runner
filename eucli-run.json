@@ -1,8 +1,8 @@
 {
-  "$comment": "command-runner 动作清单（eucli-run.json）；打包与测试都直接在 main 工作区执行，不借用任何临时分支。",
+  "$comment": "command-runner 动作清单（eucli-run.json）；打包直接调用应用自带的打包命令。",
   "actions": {
     "package": {
-      "command": "node .dev-tools/package/package.mjs",
+      "command": "npm run --silent build:app:package",
       "artifact": {
         "path": "zipPath",
         "name": "zipName",

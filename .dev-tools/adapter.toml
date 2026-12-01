@@ -1,4 +1,3 @@
 # 适配器清单（契约 4）：声明开分支时 eucli-cf 在新工作树里改写哪些文件。
-# command-runner 的实例身份与端口都由启动参数与数据目录决定，打包链路也不依赖分支专属配置，
-# 因此本仓库不需要开分支时改写任何文件。打包链路见 .dev-tools/package/README.md。
+# command-runner 开分支时不需要改写任何文件。
 contract = 4
