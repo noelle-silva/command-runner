@@ -2,17 +2,15 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 const INSTANCE_SUFFIX_ENV: &str = "FW_APP_INSTANCE_SUFFIX";
-const CF_INSTANCE_SUFFIX_ENV: &str = "EUCLI_CF_INSTANCE_SUFFIX";
 const DATA_DIR_OVERRIDE_ENV: &str = "FW_APP_DATA_DIR_OVERRIDE";
-const CF_DATA_ROOT_ENV: &str = "EUCLI_CF_DATA_ROOT";
 
 pub(crate) fn resolve_desktop_identifier(base: &str) -> Result<String, String> {
-    let raw = read_first_env(&[INSTANCE_SUFFIX_ENV, CF_INSTANCE_SUFFIX_ENV]);
+    let raw = env::var(INSTANCE_SUFFIX_ENV).ok();
     resolve_desktop_identifier_from_value(base, raw.as_deref())
 }
 
 pub(crate) fn resolve_data_dir_override() -> Result<Option<PathBuf>, String> {
-    let raw = read_first_env(&[DATA_DIR_OVERRIDE_ENV, CF_DATA_ROOT_ENV]);
+    let raw = env::var(DATA_DIR_OVERRIDE_ENV).ok();
     resolve_data_dir_override_from_value(raw.as_deref())
 }
 
@@ -26,15 +24,6 @@ pub(crate) fn configure_isolated_webview_dir(data_dir_override: Option<&Path>) {
     let webview_dir = base_dir.join("webview2");
     let _ = std::fs::create_dir_all(&webview_dir);
     env::set_var("WEBVIEW2_USER_DATA_FOLDER", webview_dir);
-}
-
-fn read_first_env(keys: &[&str]) -> Option<String> {
-    for key in keys {
-        if let Ok(value) = env::var(key) {
-            return Some(value);
-        }
-    }
-    None
 }
 
 fn resolve_desktop_identifier_from_value(
