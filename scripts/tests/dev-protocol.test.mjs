@@ -13,7 +13,10 @@ const RETIRED_PROTOCOL_DIR = ['.fast-window', 'dev', 'protocol'].join('-')
 
 const runManifestFile = 'eucli-run.json'
 const appManifestFile = 'fw-app.json'
-const localScriptRefs = ['.dev-tools/cf-adapter/run-ephemeral.mjs', 'scripts/bump-app-version.mjs']
+const adapterManifestFile = path.join('.dev-tools', 'adapter.toml')
+const adapterPackageScript = '.dev-tools/cf-adapter/package.mjs'
+const adapterIndexScript = '.dev-tools/cf-adapter/index.mjs'
+const localScriptRefs = ['.dev-tools/cf-adapter/run-ephemeral.mjs', adapterPackageScript, 'scripts/bump-app-version.mjs']
 const retiredReleaseResidue = [
   'scripts/release-app.mjs',
   'scripts/lib/v5-app-publishing.mjs',
@@ -59,6 +62,24 @@ test('eucli-run 声明发布契约动作且引用的本地脚本真实存在', (
     if (!match) continue
     assert.equal(existsSync(path.join(appDir, match[2])), true, `动作引用的脚本不存在: ${match[2]}`)
   }
+})
+
+test('适配器清单为契约 4 且不声明任何开分支改写', () => {
+  const manifestPath = path.join(appDir, adapterManifestFile)
+  assert.equal(existsSync(manifestPath), true, `缺少适配器清单: ${adapterManifestFile}`)
+
+  const text = readFileSync(manifestPath, 'utf8')
+  const contracts = [...text.matchAll(/^\s*contract\s*=\s*(\d+)\s*$/gm)].map(match => Number(match[1]))
+  assert.deepEqual(contracts, [4], `适配器清单必须只声明 contract = 4: ${adapterManifestFile}`)
+  assert.equal(/^\s*\[\[(render|replace)\]\]/m.test(text), false, '本仓库实例身份与端口由启动参数决定，开分支不改写任何文件')
+  assert.equal(existsSync(path.join(appDir, adapterIndexScript)), false, `契约 3 的命令入口必须已删除: ${adapterIndexScript}`)
+})
+
+test('正式打包构建输出目录被 .gitignore 忽略', () => {
+  const lines = readFileSync(path.join(appDir, '.gitignore'), 'utf8')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+  assert.equal(lines.includes('.release-build/'), true, '.gitignore 必须显式忽略 .release-build/')
 })
 
 test('eucli-run 不携带发布、裸构建/启动与改源码升版动作，且无旧发布残留', () => {

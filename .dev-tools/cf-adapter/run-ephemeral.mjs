@@ -1,193 +1,168 @@
+// 打包编排：用 eucli-cf 开 000-ephemeral/pkg-* 临时分支，在它的工作树里直接运行 package.mjs 做正式打包；
+// 失败立即退役临时分支，成功暂不退役（成品在临时工作树里），等上层发布流程结束后用 package-cleanup
+// 统一退役，成品随工作树一并清理。CF 在这里只负责开分支与退役。
+//
+// 本脚本可能从仓库根或子目录被 eucli-run 调用，因此基于自身位置定位仓库根，
+// 并始终在仓库根执行 eucli-cf（由它按当前目录自动识别开发空间，不硬编码任何绝对路径）。
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const EPHEMERAL_PACKAGE_PREFIX = '000-ephemeral/pkg-'
-const EPHEMERAL_TEST_PREFIX = '000-ephemeral/test-'
-const WAIT_MAX_ROUNDS = 6
+const PACKAGE_SCRIPT = '.dev-tools/cf-adapter/package.mjs'
+const PACKAGE_PREFIX = '000-ephemeral/pkg-'
+const TEST_PREFIX = '000-ephemeral/test-'
+
+function log(message) {
+  process.stderr.write(`[run-ephemeral] ${message}\n`)
+}
+
+function fail(message) {
+  throw new Error(message)
+}
 
 function cmdQuote(value) {
   const raw = String(value)
   if (!raw) return '""'
   if (!/[\s"^&|<>%]/.test(raw)) return raw
-  return `"${raw.replaceAll('%', '%%').replace(/["^]/g, m => `^${m}`)}"`
+  return `"${raw.replaceAll('%', '%%').replace(/["^]/g, match => `^${match}`)}"`
 }
 
-function cfSpec(args) {
-  if (process.platform === 'win32') {
-    return {
-      command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', ['eucli-cf.cmd', ...args].map(cmdQuote).join(' ')],
-    }
+// Windows 上 eucli-cf 与 npm 都是 .cmd 垫片，经 cmd.exe /d /s /c 调用，避免 spawn ENOENT。
+function winShimSpec(command, args) {
+  return {
+    command: process.env.ComSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', [`${command}.cmd`, ...args].map(cmdQuote).join(' ')],
   }
-  return { command: 'eucli-cf', args }
 }
 
-// stdout 仅在需要解析 JSON 时捕获；stderr 一律实时转发，日志永不污染协议回执。
-function runCf(args, cwd, opts = {}) {
-  const spec = cfSpec(args)
+function spawnStream(command, args, { cwd = repoRoot, captureStdout = false } = {}) {
+  const spec = process.platform === 'win32' && (command === 'eucli-cf' || command === 'npm')
+    ? winShimSpec(command, args)
+    : { command, args }
+  log(`> ${command} ${args.join(' ')}（${cwd}）`)
   return new Promise((resolve, reject) => {
     const child = spawn(spec.command, spec.args, {
       cwd,
-      stdio: ['ignore', opts.streamStdout ? 'inherit' : 'pipe', 'inherit'],
+      stdio: ['ignore', captureStdout ? 'pipe' : 'inherit', 'inherit'],
+      windowsHide: true,
       shell: false,
     })
     let stdout = ''
-    if (!opts.streamStdout) {
-      child.stdout.on('data', chunk => {
-        stdout += chunk
-      })
+    if (captureStdout) {
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', chunk => { stdout += chunk })
     }
     child.on('error', reject)
-    child.on('exit', code => resolve({ exitCode: code ?? 0, stdout }))
+    child.on('close', code => resolve({ code: code ?? -1, stdout }))
   })
 }
 
-async function cfJson(args, cwd) {
-  const { exitCode, stdout } = await runCf(args, cwd)
-  const text = stdout.trim()
-  let parsed = null
+function parseJsonOutput(text, label) {
+  const trimmed = String(text || '').trim()
+  if (!trimmed) fail(`${label} 没有输出 JSON`)
   try {
-    parsed = JSON.parse(text)
-  } catch {
-    parsed = null
-  }
-  if (exitCode !== 0) {
-    const reason = parsed?.reason || text || `eucli-cf ${args.join(' ')} 退出码 ${exitCode}`
-    throw new Error(String(reason))
-  }
-  if (!parsed) throw new Error(`eucli-cf ${args.join(' ')} 输出不是合法 JSON: ${text}`)
-  return parsed
-}
-
-async function waitJob(jobId, cwd) {
-  let job = null
-  for (let round = 0; round < WAIT_MAX_ROUNDS; round += 1) {
-    const { exitCode, stdout } = await runCf(['wait', jobId, '--timeout', '300'], cwd)
-    const text = stdout.trim()
-    try {
-      job = JSON.parse(text)
-    } catch {
-      throw new Error(`eucli-cf wait ${jobId} 输出不是合法 JSON（退出码 ${exitCode}）: ${text}`)
-    }
-    if (job.state !== 'running') break
-  }
-  if (!job || job.state !== 'succeeded') {
-    throw new Error(job?.reason || job?.error || `作业 ${jobId} 未成功（state=${job?.state || 'unknown'}）`)
-  }
-  return job.result || {}
-}
-
-async function retireBranch(branch, cwd) {
-  const job = await cfJson(['branch', 'retire', branch], cwd)
-  await waitJob(job.id, cwd)
-  process.stderr.write(`[cf-ephemeral] retired ${branch}\n`)
-}
-
-async function openEphemeralBranch(branch) {
-  const job = await cfJson(['branch', 'new', branch], repoRoot)
-  return job.id
-}
-
-async function awaitBranchWorktree(jobId, branch) {
-  const result = await waitJob(jobId, repoRoot)
-  const worktree = String(result.worktree || '').trim()
-  if (!worktree) throw new Error(`临时分支 ${branch} 未返回工作树路径`)
-  if (result.depsStatus === 'failed') {
-    throw new Error(`临时分支 ${branch} 依赖准备失败（depsStatus=failed）`)
-  }
-  return worktree
-}
-
-async function retireCreatedBranch(branch) {
-  await retireBranch(branch, repoRoot)
-}
-
-async function cmdPackage() {
-  const branch = `${EPHEMERAL_PACKAGE_PREFIX}${Date.now().toString(36)}-${process.pid}`
-  const jobId = await openEphemeralBranch(branch)
-  try {
-    const worktree = await awaitBranchWorktree(jobId, branch)
-    const { exitCode, stdout } = await runCf(
-      ['exec', '--branch', branch, '--', 'node', '.dev-tools/cf-adapter/index.mjs', 'package'],
-      worktree,
-    )
-    if (exitCode !== 0) throw new Error(`临时分支 ${branch} 执行 package 失败（退出码 ${exitCode}）`)
-    const text = stdout.trim()
-    let parsed = null
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      parsed = null
-    }
-    if (!parsed) throw new Error(`临时分支 ${branch} 的 package 输出不是合法 JSON: ${text}`)
-    if (!parsed.zipPath) throw new Error(`临时分支 ${branch} 的 package 输出缺少 zipPath`)
-    process.stdout.write(`${JSON.stringify({ ...parsed, branch })}\n`)
+    return JSON.parse(trimmed)
   } catch (error) {
-    await retireCreatedBranch(branch).catch(retireError => {
-      error.message = `${error.message}\n[cf-ephemeral] 退役临时分支 ${branch} 失败: ${retireError.message}`
-    })
+    fail(`${label} 的输出不是合法 JSON：${error.message}`)
+  }
+}
+
+// runCf 执行 eucli-cf 并要求成功，返回解析后的 JSON 结果；失败时带上服务器给出的原因。
+async function runCf(args) {
+  const out = await spawnStream('eucli-cf', args, { captureStdout: true })
+  const label = `eucli-cf ${args.join(' ')}`
+  const result = parseJsonOutput(out.stdout, label)
+  if (out.code !== 0) fail(`${label} 失败：${result.reason || `退出码 ${out.code}`}`)
+  return result
+}
+
+async function retireBranch(branch) {
+  await runCf(['branch', 'retire', branch])
+  log(`已退役临时分支 ${branch}`)
+}
+
+async function listEphemeralBranches(prefix) {
+  const status = await runCf(['status'])
+  const branches = Array.isArray(status.branches) ? status.branches : []
+  return branches.map(entry => String(entry?.name || '')).filter(name => name.startsWith(prefix))
+}
+
+function newBranchName(prefix) {
+  return `${prefix}${Date.now().toString(36)}-${process.pid}`
+}
+
+// openEphemeralBranch 开临时分支并返回它的工作树路径；开分支失败时不会留下任何东西。
+async function openEphemeralBranch(prefix) {
+  const branch = newBranchName(prefix)
+  const opened = await runCf(['branch', 'new', branch])
+  const worktree = String(opened.worktree || '').trim()
+  if (!worktree) fail(`开临时分支 ${branch} 的结果里没有工作树路径`)
+  log(`临时分支 ${branch} 就绪：${worktree}`)
+  return { branch, worktree }
+}
+
+async function packageViaEphemeralBranch() {
+  const { branch, worktree } = await openEphemeralBranch(PACKAGE_PREFIX)
+  let result
+  try {
+    const out = await spawnStream(process.execPath, [PACKAGE_SCRIPT], { cwd: worktree, captureStdout: true })
+    if (out.code !== 0) fail(`临时分支内打包失败（退出码 ${out.code}）`)
+    result = parseJsonOutput(out.stdout, 'package.mjs')
+  } catch (error) {
+    try {
+      await retireBranch(branch)
+    } catch (retireError) {
+      fail(`${error.message}\n且退役临时分支失败：${retireError.message}`)
+    }
     throw error
   }
+  process.stdout.write(`${JSON.stringify({ ...result, branch })}\n`)
 }
 
-async function cmdPackageCleanup() {
-  const targetBranch = String(process.argv[3] || '').trim()
-  const retired = []
-  if (targetBranch) {
-    if (!targetBranch.startsWith(EPHEMERAL_PACKAGE_PREFIX)) {
-      throw new Error(`拒绝退役非临时打包分支: ${targetBranch}`)
-    }
-    await retireBranch(targetBranch, repoRoot)
-    retired.push(targetBranch)
-  } else {
-    const status = await cfJson(['status'], repoRoot)
-    for (const item of Array.isArray(status.branches) ? status.branches : []) {
-      const name = String(item?.name || '')
-      if (!name.startsWith(EPHEMERAL_PACKAGE_PREFIX)) continue
-      await retireBranch(name, repoRoot)
-      retired.push(name)
-    }
+async function packageCleanup(args) {
+  const positional = args.filter(arg => arg !== '--')
+  if (positional.length > 1) fail(`package-cleanup 最多接受一个分支名：${positional.join(' ')}`)
+  const targets = positional.length > 0 ? positional : await listEphemeralBranches(PACKAGE_PREFIX)
+  for (const branch of targets) {
+    if (!branch.startsWith(PACKAGE_PREFIX)) fail(`package-cleanup 只允许退役 ${PACKAGE_PREFIX}* 临时分支：${branch}`)
+    await retireBranch(branch)
   }
-  process.stdout.write(`${JSON.stringify({ status: 'ok', retired })}\n`)
+  process.stdout.write(`${JSON.stringify({ status: 'ok', retired: targets })}\n`)
 }
 
-async function cmdTest() {
-  const branch = `${EPHEMERAL_TEST_PREFIX}${Date.now().toString(36)}-${process.pid}`
-  const jobId = await openEphemeralBranch(branch)
+// test 在临时分支的干净工作树里跑仓库自己的测试脚本，跑完无条件退役该分支。
+async function testViaEphemeralBranch() {
+  const { branch, worktree } = await openEphemeralBranch(TEST_PREFIX)
   let exitCode = 1
   try {
-    const worktree = await awaitBranchWorktree(jobId, branch)
-    const result = await runCf(['exec', '--branch', branch, '--', 'npm', 'run', 'test'], worktree, {
-      streamStdout: true,
-    })
-    exitCode = result.exitCode
+    const out = await spawnStream('npm', ['run', 'test'], { cwd: worktree })
+    exitCode = out.code
   } finally {
-    await retireCreatedBranch(branch)
+    await retireBranch(branch)
   }
   process.exitCode = exitCode
 }
 
 async function main() {
-  const sub = process.argv[2]
-  switch (sub) {
+  const [subcommand, ...rest] = process.argv.slice(2)
+  switch (subcommand) {
     case 'package':
-      await cmdPackage()
-      break
+      await packageViaEphemeralBranch()
+      return
     case 'package-cleanup':
-      await cmdPackageCleanup()
-      break
+      await packageCleanup(rest)
+      return
     case 'test':
-      await cmdTest()
-      break
+      await testViaEphemeralBranch()
+      return
     default:
-      throw new Error(`未知子命令: ${sub || '(空)'}`)
+      fail(`用法：node .dev-tools/cf-adapter/run-ephemeral.mjs <package|package-cleanup [分支]|test>`)
   }
 }
 
-main().catch(error => {
-  process.stderr.write(`[cf-ephemeral] ${error?.message || error}\n`)
+await main().catch(error => {
+  log(`失败：${error instanceof Error ? error.message : String(error)}`)
   process.exitCode = 1
 })
