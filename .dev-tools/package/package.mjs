@@ -1,7 +1,8 @@
-// 正式打包入口：在本脚本所在的工作树里构建并打包，全部构建输出与成品写入工作树内被忽略的 .release-build/。
-// 依赖（npm / go / cargo）由本脚本自己准备，工具链缓存根也由脚本自己从 git 仓库推导，不读任何 CF 注入的变量。
+// 正式打包入口：直接在本脚本所在的工作区里构建并打 zip，构建输出与成品全部落在该工作区里被 .gitignore 忽略的 .release-build/。
+// 打包前要求工作区干净（git status --porcelain 为空，含未被忽略的未跟踪文件），保证成品对应的是已提交的代码；
+// 打包结束后工作区必须回到同样干净的状态，收尾残留一律视为打包失败。
+// 依赖（npm / go / cargo）与工具链缓存根都由本脚本自己准备，不读任何外部注入的变量；打包链路与 eucli-cf 无关。
 // 只有成功结束时才向 stdout 写一行紧凑 JSON，全部过程日志写 stderr。
-// 通常由 run-ephemeral.mjs 在临时分支的工作树里调用，退役该分支时成品随之清理。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -10,15 +11,17 @@ import process from 'node:process'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-// 打包对象是本脚本所在的工作树：脚本位于 <工作树>/.dev-tools/cf-adapter/。
+// 打包对象是本脚本所在的工作区：脚本位于 <工作区>/.dev-tools/package/。
 const worktreeRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-// 构建输出目录，相对工作树根；必须被工作树的 .gitignore 忽略。
+// 构建输出目录，相对工作区根；必须被工作区的 .gitignore 忽略。
 const BUILD_DIR_NAME = '.release-build'
-// fw-app.build.json 的来源路径以工作树为基准；CARGO_TARGET_DIR 重定向后，
+// fw-app.build.json 的来源路径以工作区为基准；CARGO_TARGET_DIR 重定向后，
 // src-tauri/target/ 之下的产物改到 release-cargo-target 下解析。
 const CARGO_TARGET_PREFIX = 'src-tauri/target/'
 const CACHE_DIR_NAME = 'eucli-release-cache'
-// 构建链在工作树里留下的中间产物；node_modules 是依赖目录，保留不动。
+// 把不干净的工作区改动列给用户时的行数上限。
+const STATUS_ENTRY_LIMIT = 40
+// 构建链在工作区里留下的中间产物；node_modules 是依赖目录，保留不动。
 const WORKTREE_RESIDUE = [
   'dist',
   'dist-app',
@@ -35,7 +38,7 @@ function fail(message) {
   throw new Error(message)
 }
 
-// ---------- 上下文：工作树、构建目录与工具链缓存根 ----------
+// ---------- 上下文：工作区、构建目录与工具链缓存根 ----------
 
 function gitRun(args, cwd = worktreeRoot) {
   const res = spawnSync('git', ['-C', cwd, ...args], {
@@ -47,8 +50,8 @@ function gitRun(args, cwd = worktreeRoot) {
   return res
 }
 
-// 工具链缓存根由脚本自己推导：同一仓库的所有工作树共享仓库 git 公共目录下的一份缓存，
-// 既不会污染工作树，也不会在系统盘另造目录，更不依赖任何 CF 注入变量。
+// 工具链缓存根由脚本自己推导：同一仓库的所有工作区共享仓库 git 公共目录下的一份缓存，
+// 既不会污染工作区，也不会在系统盘另造目录，更不依赖任何外部注入变量。
 function resolveCacheRoot() {
   const res = gitRun(['rev-parse', '--path-format=absolute', '--git-common-dir'])
   if (res.status !== 0) fail(`无法定位仓库的 git 公共目录：${res.stderr.trim()}`)
@@ -61,7 +64,7 @@ function resolveContext() {
   // 检查目录内的一个探针路径：.gitignore 为 CRLF 且含空行时，git 对「目录/」形式的 check-ignore 会误报为已忽略，
   // 对目录内路径的判断才与 git status 一致。
   const ignored = gitRun(['check-ignore', '-q', '--', `${BUILD_DIR_NAME}/.ignore-probe`])
-  if (ignored.status !== 0) fail(`${BUILD_DIR_NAME}/ 没有被 .gitignore 忽略：构建输出会污染工作树`)
+  if (ignored.status !== 0) fail(`${BUILD_DIR_NAME}/ 没有被 .gitignore 忽略：构建输出会污染工作区`)
   const cacheRoot = resolveCacheRoot()
   return {
     worktree: worktreeRoot,
@@ -70,6 +73,39 @@ function resolveContext() {
     // 每次构建独占一个临时目录（注入 TEMP / TMP）；缓存根里只有它用完即删。
     tempDir: path.join(cacheRoot, 'tmp', `${process.pid}-${Date.now()}`),
   }
+}
+
+// ---------- 工作区卫生检查 ----------
+
+function readWorktreeStatus() {
+  // --untracked-files=all：未被忽略的未跟踪文件也要逐条列出，而不是折叠成目录名。
+  const res = gitRun(['status', '--porcelain', '--untracked-files=all'])
+  if (res.status !== 0) fail(`无法读取工作区状态：${res.stderr.trim()}`)
+  return res.stdout
+    .split('\n')
+    .map(line => line.replace(/\s+$/, ''))
+    .filter(Boolean)
+}
+
+function formatStatusEntries(entries) {
+  const shown = entries.slice(0, STATUS_ENTRY_LIMIT)
+  const lines = shown.map(entry => `  ${entry}`)
+  if (entries.length > shown.length) lines.push(`  …… 另有 ${entries.length - shown.length} 项`)
+  return lines.join('\n')
+}
+
+// 准入检查：成品只允许由已提交的代码产出，工作区有未提交改动（含未被忽略的未跟踪文件）就拒绝打包。
+function assertWorktreeCleanForPackage() {
+  const entries = readWorktreeStatus()
+  if (entries.length === 0) return
+  fail(`工作区不干净，拒绝打包：请先提交或清理下列改动\n${formatStatusEntries(entries)}`)
+}
+
+// 收尾检查：打包必须把工作区还原成打包前的状态，残留改动说明清理链路不完整。
+function assertWorktreeCleanAfterPackage() {
+  const entries = readWorktreeStatus()
+  if (entries.length === 0) return
+  fail(`打包污染了工作区，收尾清理不完整\n${formatStatusEntries(entries)}`)
 }
 
 // ---------- 外部命令 ----------
@@ -208,7 +244,7 @@ async function unlinkIfSymlink(targetPath) {
   }
 }
 
-// node_modules 按锁文件哈希存成一份快照，各工作树用目录联接秒级挂载同一份快照。
+// node_modules 按锁文件哈希存成一份快照，各工作区用目录联接秒级挂载同一份快照。
 async function ensureNodeModulesCached(worktree, cacheRoot, env) {
   const lockPath = path.join(worktree, 'package-lock.json')
   if (!fs.existsSync(lockPath)) fail(`缺少依赖锁文件：${lockPath}`)
@@ -231,7 +267,7 @@ async function ensureNodeModulesCached(worktree, cacheRoot, env) {
     try {
       await fsp.rename(worktreeNodeModules, cachedNodeModules)
     } catch (error) {
-      // 并发打包时另一条分支可能刚好写好了同一份快照：直接复用它。
+      // 并发打包时另一个工作区可能刚好写好了同一份快照：直接复用它。
       if (!fs.existsSync(cachedNodeModules)) fail(`无法把 node_modules 收进依赖快照：${error.message}`)
     }
   }
@@ -246,7 +282,7 @@ async function prepareDependencies(ctx, env) {
   await ensureNodeModulesCached(ctx.worktree, ctx.cacheRoot, env)
 }
 
-// ---------- 工作树卫生 ----------
+// ---------- 工作区卫生 ----------
 
 function snapshotLineEndingFiles(worktree) {
   const candidates = [path.join(worktree, 'src-tauri', 'Cargo.toml')]
@@ -352,9 +388,7 @@ async function packageRelease(ctx) {
   const env = toolchainEnv(ctx.cacheRoot, releaseCargoTargetDir, ctx.tempDir)
   await fsp.mkdir(releaseCargoTargetDir, { recursive: true })
   await fsp.mkdir(ctx.tempDir, { recursive: true })
-  await fsp.rm(releasePackageDir, { recursive: true, force: true })
   await fsp.mkdir(releasePackageDir, { recursive: true })
-  await fsp.rm(releaseOutDir, { recursive: true, force: true })
   await fsp.mkdir(releaseOutDir, { recursive: true })
 
   await prepareDependencies(ctx, env)
@@ -389,11 +423,16 @@ async function packageRelease(ctx) {
     zipPath,
     sha256: sha256File(zipPath),
     sizeBytes: fs.statSync(zipPath).size,
-    stageDir: releaseStageDir,
   }
 }
 
-// 收尾：构建区只留 release-out/<zipName>，其余中间目录与工作树产物一律清掉。
+// 每次打包都从空的构建目录开始：上一次留下的 zip 与中间产物绝不能混进来。
+async function resetBuildDir(buildDir) {
+  await fsp.rm(buildDir, { recursive: true, force: true, maxRetries: 3 })
+  await fsp.mkdir(buildDir, { recursive: true })
+}
+
+// 收尾：构建区只留 release-out/<zipName>，其余中间目录与工作区产物一律清掉。
 async function cleanBuildDir(buildDir, keepZipName) {
   if (!fs.existsSync(buildDir)) return
   for (const entry of await fsp.readdir(buildDir)) {
@@ -414,10 +453,12 @@ async function cleanBuildTempDir(tempDir) {
 
 async function runPackage() {
   const ctx = resolveContext()
+  assertWorktreeCleanForPackage()
   const lineSnapshot = snapshotLineEndingFiles(ctx.worktree)
   let result = null
   let failure = null
   try {
+    await resetBuildDir(ctx.buildDir)
     result = await packageRelease(ctx)
   } catch (error) {
     failure = error
@@ -427,6 +468,7 @@ async function runPackage() {
     await cleanBuildTempDir(ctx.tempDir)
     await cleanupWorktreeIntermediates(ctx.worktree)
     restoreIdenticalLineEndings(lineSnapshot)
+    assertWorktreeCleanAfterPackage()
   } catch (cleanupError) {
     failure = failure ? new Error(`${failure.message}\n${cleanupError.message}`) : cleanupError
   }

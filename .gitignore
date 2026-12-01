@@ -50,5 +50,5 @@ Desktop.ini
 .tmp/
 .worktrees/
 
-# ---------- 正式打包构建输出（.dev-tools/cf-adapter/package.mjs 写入）----------
+# ---------- 正式打包构建输出（.dev-tools/package/package.mjs 写入）----------
 .release-build/
