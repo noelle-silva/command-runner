@@ -7,7 +7,7 @@
 - `dev.example.json`：示例，进 git。想看有哪些项、怎么写，看这个。
 - `dev.local.json`：真正生效的那份，不进 git，也不会被打进程序产物或发版包。手工复制示例改名即可；没有这份文件时，所有命令的行为和仓库默认完全一样。
 
-路径可以写绝对路径，也可以写相对路径（相对仓库根目录）。
+路径可以写绝对路径，也可以写相对路径（相对仓库根目录）。示例里写的是仓库外面的同级目录，这样同一个仓库的多个分支各占一个出口，构建时不会互相覆盖。
 
 ## 配置项
 
@@ -27,13 +27,7 @@
 
 ## 生效范围
 
-以下命令都会按开发配置走：
-
-- `pnpm run tauri:dev`：开发启动
-- `pnpm run build:exe:dev`：开发构建
-- `pnpm run build:exe`：正式构建
-- `pnpm run build:app` / `build:app:dev`：装配
-- `pnpm run build:app:package`：打包（`eucli-run run command-runner package` 实际调用的就是它）
+构建链路里的命令都按开发配置走：开发启动、开发构建、正式构建、装配、打包。
 
 ## 关于缓存
 

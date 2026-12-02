@@ -23,8 +23,11 @@ function envCargoTargetDir(env) {
 
 export function resolveBuildLocations(env = process.env) {
   const dev = readDevConfig().outputs
+  const explicitRustTargetDir = dev.rustTargetDir || envCargoTargetDir(env)
   return {
-    rustTargetDir: dev.rustTargetDir || envCargoTargetDir(env) || DEFAULT_RUST_TARGET_DIR,
+    rustTargetDir: explicitRustTargetDir || DEFAULT_RUST_TARGET_DIR,
+    // 编译目录是否被人为指定过：cargo 会跟着改道，用默认值则 cargo 仍按各 crate 自己的 target。
+    rustTargetDirIsExplicit: Boolean(explicitRustTargetDir),
     packageOutDir: dev.packageOutDir || DEFAULT_PACKAGE_OUT_DIR,
     packageStageDir: dev.packageStageDir,
   }
