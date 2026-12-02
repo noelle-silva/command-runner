@@ -26,6 +26,7 @@
 ## 常用命令
 
 多开（同一台机器同时跑多份互不干扰）见 [launch/README.md](launch/README.md)。
+把编译产物、发版包放到别处开发见 [dev/README.md](dev/README.md)。
 
 ```powershell
 pnpm run build:backend      # 构建 Go sidecar
