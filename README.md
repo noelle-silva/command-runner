@@ -28,13 +28,13 @@
 多开（同一台机器同时跑多份互不干扰）见 [launch/README.md](launch/README.md)。
 
 ```powershell
-npm run build:backend      # 构建 Go sidecar
-npm run tauri:dev          # 开发启动（端口按 launch/launch.local.json 对齐）
-npm run build:ui           # backend + vite + resources
-npm run build:exe:dev      # dev exe
-npm run build:app:dev      # dev staging 容器
-npm run build:app          # release staging 容器
-npm run apps:version:check # 版本一致性
+pnpm run build:backend      # 构建 Go sidecar
+pnpm run tauri:dev          # 开发启动（端口按 launch/launch.local.json 对齐）
+pnpm run build:ui           # backend + vite + resources
+pnpm run build:exe:dev      # dev exe
+pnpm run build:app:dev      # dev staging 容器
+pnpm run build:app          # release staging 容器
+pnpm run apps:version:check # 版本一致性
 ```
 
 ## 验收
@@ -42,9 +42,9 @@ npm run apps:version:check # 版本一致性
 ```powershell
 go test ./...            # 在 backend-go 下执行
 cargo test --manifest-path src-tauri/Cargo.toml
-npm exec -- tsc --noEmit
-npm run build:ui
-npm run build:app:dev
+pnpm exec tsc --noEmit
+pnpm run build:ui
+pnpm run build:app:dev
 ```
 
 手动验收要点：
