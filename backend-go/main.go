@@ -32,6 +32,8 @@ type service struct {
 	mu      sync.Mutex
 	bus     *eventBus
 	runs    *runRegistry
+	// externalAPI 管理外部控制 HTTP 服务的生命周期，锁域独立于 svc.mu。
+	externalAPI *externalAPIManager
 	// notify 是系统通知发送入口（默认指向平台实现；测试可注入捕获器）。
 	notify func(title, body string)
 }
@@ -71,6 +73,9 @@ func run() error {
 	if err := svc.ensureReady(); err != nil {
 		return err
 	}
+	// 外部控制服务按已保存配置自动启动；失败只记录状态，不影响 sidecar 启动。
+	svc.startExternalAPIFromSettings()
+	defer svc.stopExternalService()
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -106,7 +111,13 @@ func newService() (*service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve data dir failed: %w", err)
 	}
-	return &service{dataDir: abs, bus: newEventBus(), runs: newRunRegistry(), notify: notifySystem}, nil
+	return &service{
+		dataDir:     abs,
+		bus:         newEventBus(),
+		runs:        newRunRegistry(),
+		externalAPI: newExternalAPIManager(),
+		notify:      notifySystem,
+	}, nil
 }
 
 func handleConnection(conn *websocket.Conn, svc *service) {
@@ -144,6 +155,12 @@ func (svc *service) dispatchSafe(method string, params json.RawMessage) (result 
 }
 
 func (svc *service) dispatch(method string, params json.RawMessage) (any, error) {
+	// 外部控制配置 RPC 自带独立锁域：生命周期切换会阻塞等待 server.Shutdown，
+	// 必须在获取 svc.mu 之前分流，避免与正在处理的 HTTP 请求互相等待。
+	if strings.HasPrefix(method, externalAPIMethodPrefix) {
+		return svc.dispatchExternalAPI(method, params)
+	}
+
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
 
@@ -246,8 +263,8 @@ func (svc *service) dispatch(method string, params json.RawMessage) (any, error)
 
 	case "commandRunner.commands.update":
 		var payload struct {
-			ID    string          `json:"id"`
-			Draft commandDraft    `json:"draft"`
+			ID    string       `json:"id"`
+			Draft commandDraft `json:"draft"`
 		}
 		if err := json.Unmarshal(params, &payload); err != nil {
 			return nil, fmt.Errorf("invalid command payload: %w", err)

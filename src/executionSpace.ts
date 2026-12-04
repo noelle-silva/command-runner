@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { AppSettings, CommandItem, DirectClient, RunEvent, RunInfo } from './types'
+import type { AppEvent, AppSettings, CommandItem, DirectClient, RunInfo } from './types'
 import { resolveCloseMode, resolveCountdownSeconds } from './shellResolve'
 
 export type SpaceEntryStatus = 'running' | 'ended'
@@ -62,7 +62,8 @@ export function useExecutionSpace(client: DirectClient | null, commands: Command
     })
   }, [])
 
-  const handleEvent = React.useCallback((event: RunEvent) => {
+  // 事件流同时承载运行事件与数据变更事件；内置空间只消费运行事件，其余事件忽略。
+  const handleEvent = React.useCallback((event: AppEvent) => {
     switch (event.name) {
       case 'run.started': {
         const runId = event.runId

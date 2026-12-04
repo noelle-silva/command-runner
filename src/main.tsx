@@ -36,6 +36,7 @@ import type {
   CommandItem,
   DataDirStatus,
   DirectClient,
+  ExternalAPIDraft,
   FwLaunchInfo,
   PlaceholderSelection,
   QuickRun,
@@ -103,7 +104,7 @@ function App() {
   const reposRef = React.useRef<Repo[]>([])
   const backendReady = phase === 'ready' && Boolean(client)
   const controlsDisabled = !backendReady || busy
-  const { settings, shells, repos, commands, collections, quickRuns, loading, error, actions } = useCommandRunnerData(client)
+  const { settings, shells, repos, commands, collections, quickRuns, externalApiStatus, loading, error, actions } = useCommandRunnerData(client)
   const executionSpace = useExecutionSpace(client, commands, settings)
   const visibleError = connectError || error
 
@@ -420,6 +421,25 @@ function App() {
     }
   }, [actions.removeCustomShell, controlsDisabled])
 
+  // 外部控制设置独立提交：不关闭设置弹窗，成功/失败反馈留在区块内展示。
+  const submitExternalApiSave = React.useCallback(async (draft: ExternalAPIDraft) => {
+    setBusy(true)
+    try {
+      return await actions.saveExternalApi(draft)
+    } finally {
+      setBusy(false)
+    }
+  }, [actions.saveExternalApi])
+
+  const submitExternalApiKeyGenerate = React.useCallback(async () => {
+    setBusy(true)
+    try {
+      return await actions.generateExternalApiKey()
+    } finally {
+      setBusy(false)
+    }
+  }, [actions.generateExternalApiKey])
+
   const runCommand = React.useCallback(async (command: CommandItem, placeholderValues?: PlaceholderSelection) => {
     if (controlsDisabled) return
     try {
@@ -669,11 +689,14 @@ function App() {
           <SettingsDialog
             settings={settings}
             shells={shells}
+            externalApiStatus={externalApiStatus}
             disabled={controlsDisabled}
             submitting={busy}
             onSaveSettings={submitSettings}
             onAddCustomShell={submitCustomShellAdd}
             onRemoveCustomShell={submitCustomShellRemove}
+            onSaveExternalApi={submitExternalApiSave}
+            onGenerateExternalApiKey={submitExternalApiKeyGenerate}
             onClose={() => setDialog(NO_DIALOG)}
           />
         ) : null}

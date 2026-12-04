@@ -14,11 +14,21 @@ export type DataDirStatus = {
 
 export type DirectClient = {
   request<T>(method: string, params?: unknown): Promise<T>
-  onEvent(handler: RunEventHandler): () => void
+  onEvent(handler: AppEventHandler): () => void
   close(): void
 }
 
-export type RunEventHandler = (event: RunEvent) => void
+export type AppEventHandler = (event: AppEvent) => void
+
+// DataChangedEvent 是后端数据变更广播：外部控制访问服务写入数据后推送，界面据此重新拉取。
+export type DataChangedEvent = {
+  name: 'data.changed'
+  source?: string
+  resource?: string
+}
+
+// AppEvent 是内部 WebSocket 推送的全部事件：运行事件 + 数据变更事件。
+export type AppEvent = RunEvent | DataChangedEvent
 
 export const DEFAULT_LAUNCH_INFO: FwLaunchInfo = {
   launched: false,
@@ -203,5 +213,36 @@ export type AppSettings = {
   defaultRunMode: CommandRunMode
   defaultProcessOwnership: ProcessOwnership
   customShells: CustomShell[]
+  // externalApi 是外部控制访问服务配置；旧版数据缺失该字段时按 DEFAULT_EXTERNAL_API_SETTINGS 展示。
+  externalApi?: ExternalAPISettings
   updatedAt: string
+}
+
+// ExternalAPISettings 是持久化的外部控制访问配置。
+export type ExternalAPISettings = {
+  enabled: boolean
+  port: number
+  apiKey: string
+}
+
+// ExternalAPIStatus 是外部控制访问服务的运行状态。
+export type ExternalAPIStatus = {
+  enabled: boolean
+  running: boolean
+  address: string
+  port: number
+  error: string
+}
+
+// ExternalAPIDraft 是外部控制设置表单的提交草案。
+export type ExternalAPIDraft = {
+  enabled: boolean
+  port: number
+  apiKey: string
+}
+
+export const DEFAULT_EXTERNAL_API_SETTINGS: ExternalAPISettings = {
+  enabled: false,
+  port: 18765,
+  apiKey: '',
 }

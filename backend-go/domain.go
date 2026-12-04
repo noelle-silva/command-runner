@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -35,18 +36,28 @@ const (
 	maxEmbeddedRunLimit     = 99
 	defaultProcessOwnership = ownershipDetached
 	defaultRunMode          = runModeConsole
+	// defaultExternalAPIPort 是外部控制访问服务的推荐默认端口，仅用于界面提示与默认值。
+	defaultExternalAPIPort = 18765
 )
 
 type appSettings struct {
-	SchemaVersion           int           `json:"schemaVersion"`
-	DataVersion             int           `json:"dataVersion"`
-	DefaultShellID          string        `json:"defaultShellId"`
-	DefaultCloseMode        string        `json:"defaultCloseMode"`
-	DefaultCountdownSeconds int           `json:"defaultCountdownSeconds"`
-	DefaultRunMode          string        `json:"defaultRunMode"`
-	DefaultProcessOwnership string        `json:"defaultProcessOwnership"`
-	CustomShells            []customShell `json:"customShells"`
-	UpdatedAt               string        `json:"updatedAt"`
+	SchemaVersion           int                 `json:"schemaVersion"`
+	DataVersion             int                 `json:"dataVersion"`
+	DefaultShellID          string              `json:"defaultShellId"`
+	DefaultCloseMode        string              `json:"defaultCloseMode"`
+	DefaultCountdownSeconds int                 `json:"defaultCountdownSeconds"`
+	DefaultRunMode          string              `json:"defaultRunMode"`
+	DefaultProcessOwnership string              `json:"defaultProcessOwnership"`
+	CustomShells            []customShell       `json:"customShells"`
+	ExternalAPI             externalAPISettings `json:"externalApi"`
+	UpdatedAt               string              `json:"updatedAt"`
+}
+
+// externalAPISettings 是外部控制访问服务配置；旧版 settings.json 缺失该字段时为零值（关闭）。
+type externalAPISettings struct {
+	Enabled bool   `json:"enabled"`
+	Port    int    `json:"port"`
+	APIKey  string `json:"apiKey"`
 }
 
 type customShell struct {
@@ -95,12 +106,12 @@ type command struct {
 	ConfirmBeforeRun bool   `json:"confirmBeforeRun"`
 	// ConfirmBeforeStop 控制内置空间停止该命令实例前是否需要二次确认。
 	ConfirmBeforeStop bool   `json:"confirmBeforeStop"`
-	NotifyOnComplete bool   `json:"notifyOnComplete"`
-	ShellID          string `json:"shellId"`
-	CloseMode        string `json:"closeMode"`
-	CountdownSeconds int    `json:"countdownSeconds"`
-	RunMode          string `json:"runMode"`
-	ProcessOwnership string `json:"processOwnership"`
+	NotifyOnComplete  bool   `json:"notifyOnComplete"`
+	ShellID           string `json:"shellId"`
+	CloseMode         string `json:"closeMode"`
+	CountdownSeconds  int    `json:"countdownSeconds"`
+	RunMode           string `json:"runMode"`
+	ProcessOwnership  string `json:"processOwnership"`
 	// MaxEmbeddedRuns 是内置空间同时运行实例数上限；0 表示不限制。
 	MaxEmbeddedRuns int           `json:"maxEmbeddedRuns"`
 	Placeholders    []placeholder `json:"placeholders"`
@@ -149,23 +160,23 @@ type quickRunsDoc struct {
 }
 
 type commandDraft struct {
-	RepoID           string        `json:"repoId"`
+	RepoID string `json:"repoId"`
 	// ParentID 是新命令挂入的收藏夹（空值回落到仓库根）；编辑命令时不改变树位置。
-	ParentID         string        `json:"parentId"`
-	Name             string        `json:"name"`
-	Script           string        `json:"script"`
-	Note             string        `json:"note"`
-	ConfirmBeforeRun bool          `json:"confirmBeforeRun"`
+	ParentID         string `json:"parentId"`
+	Name             string `json:"name"`
+	Script           string `json:"script"`
+	Note             string `json:"note"`
+	ConfirmBeforeRun bool   `json:"confirmBeforeRun"`
 	// ConfirmBeforeStop 控制内置空间停止该命令实例前是否需要二次确认。
 	ConfirmBeforeStop bool          `json:"confirmBeforeStop"`
-	NotifyOnComplete bool          `json:"notifyOnComplete"`
-	ShellID          string        `json:"shellId"`
-	CloseMode        string        `json:"closeMode"`
-	CountdownSeconds int           `json:"countdownSeconds"`
-	RunMode          string        `json:"runMode"`
-	ProcessOwnership string        `json:"processOwnership"`
-	MaxEmbeddedRuns  int           `json:"maxEmbeddedRuns"`
-	Placeholders     []placeholder `json:"placeholders"`
+	NotifyOnComplete  bool          `json:"notifyOnComplete"`
+	ShellID           string        `json:"shellId"`
+	CloseMode         string        `json:"closeMode"`
+	CountdownSeconds  int           `json:"countdownSeconds"`
+	RunMode           string        `json:"runMode"`
+	ProcessOwnership  string        `json:"processOwnership"`
+	MaxEmbeddedRuns   int           `json:"maxEmbeddedRuns"`
+	Placeholders      []placeholder `json:"placeholders"`
 }
 
 type metaDoc struct {
@@ -194,6 +205,34 @@ func newID(prefix string) string {
 		panic(fmt.Sprintf("generate id failed: %v", err))
 	}
 	return fmt.Sprintf("%s-%s", prefix, hex.EncodeToString(bytes))
+}
+
+// validExternalAPIPort 判定端口是否落在合法 TCP 端口范围内。
+func validExternalAPIPort(port int) bool {
+	return port >= 1 && port <= 65535
+}
+
+// validateExternalAPIKey 校验外部控制访问 Key：去空白后非空、至少 16 字符、不含任何空白字符。
+func validateExternalAPIKey(apiKey string) error {
+	if apiKey == "" {
+		return fmt.Errorf("API Key 不能为空")
+	}
+	if len(apiKey) < 16 {
+		return fmt.Errorf("API Key 长度不能少于 16 个字符")
+	}
+	if strings.IndexFunc(apiKey, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("API Key 不能包含空白字符")
+	}
+	return nil
+}
+
+// generateExternalAPIKey 生成外部控制访问 Key：32 字节随机熵，格式 crk_<64 位 hex>。
+func generateExternalAPIKey() (string, error) {
+	bytes := make([]byte, 32)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", fmt.Errorf("生成 API Key 失败: %w", err)
+	}
+	return externalAPIKeyPrefix + hex.EncodeToString(bytes), nil
 }
 
 func validCloseMode(mode string) bool {

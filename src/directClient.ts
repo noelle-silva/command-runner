@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { DirectClient, RunEventHandler } from './types'
+import type { AppEventHandler, DirectClient } from './types'
 
 type BackendEndpoint = {
   mode: 'direct'
@@ -74,14 +74,14 @@ class CommandRunnerDirectClient implements DirectClient {
   private seq = 0
   private closed = false
   private readonly pending = new Map<string, PendingRequest>()
-  private readonly eventHandlers = new Set<RunEventHandler>()
+  private readonly eventHandlers = new Set<AppEventHandler>()
   private readonly cleanupResumeTriggers: () => void
 
   constructor() {
     this.cleanupResumeTriggers = installResumeTriggers(() => this.scheduleReconnect(true))
   }
 
-  onEvent = (handler: RunEventHandler): (() => void) => {
+  onEvent = (handler: AppEventHandler): (() => void) => {
     this.eventHandlers.add(handler)
     return () => {
       this.eventHandlers.delete(handler)

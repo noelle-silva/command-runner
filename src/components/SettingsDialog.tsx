@@ -1,34 +1,48 @@
 import * as React from 'react'
 import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
-import { Box, Button, Chip, IconButton, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, IconButton, Typography } from '@mui/material'
 import { DialogShell } from './DialogShell'
 import { CustomShellDialog } from './CustomShellDialog'
 import { CloseModeSelect } from './CloseModeSelect'
+import { ExternalApiSettingsSection } from './ExternalApiSettingsSection'
 import { ShellSelect } from './ShellSelect'
 import { ProcessOwnershipSelect } from './ProcessOwnershipSelect'
 import { RunModeSelect } from './RunModeSelect'
-import type { AppSettings, CommandRunMode, ProcessOwnership, ShellInfo } from '../types'
+import type {
+  AppSettings,
+  CommandRunMode,
+  ExternalAPIDraft,
+  ExternalAPIStatus,
+  ProcessOwnership,
+  ShellInfo,
+} from '../types'
 
 type SettingsDialogProps = {
   settings: AppSettings
   shells: ShellInfo[]
+  externalApiStatus: ExternalAPIStatus | null
   disabled?: boolean
   submitting?: boolean
   onSaveSettings: (draft: { defaultShellId: string; defaultCloseMode: string; defaultCountdownSeconds: number; defaultRunMode: CommandRunMode; defaultProcessOwnership: ProcessOwnership }) => Promise<void> | void
   onAddCustomShell: (name: string, exePath: string, argsTemplate: string) => Promise<void> | void
   onRemoveCustomShell: (id: string) => Promise<void> | void
+  onSaveExternalApi: (draft: ExternalAPIDraft) => Promise<ExternalAPIStatus>
+  onGenerateExternalApiKey: () => Promise<string>
   onClose: () => void
 }
 
 export function SettingsDialog({
   settings,
   shells,
+  externalApiStatus,
   disabled = false,
   submitting = false,
   onSaveSettings,
   onAddCustomShell,
   onRemoveCustomShell,
+  onSaveExternalApi,
+  onGenerateExternalApiKey,
   onClose,
 }: SettingsDialogProps) {
   const [defaultShellId, setDefaultShellId] = React.useState(settings.defaultShellId)
@@ -113,6 +127,14 @@ export function SettingsDialog({
             </Box>
           ))}
         </Box>
+
+        <ExternalApiSettingsSection
+          value={settings.externalApi}
+          status={externalApiStatus}
+          disabled={disabled || submitting}
+          onSave={onSaveExternalApi}
+          onGenerateKey={onGenerateExternalApiKey}
+        />
 
         {error ? <Box component="p" sx={{ margin: 0, color: 'error.main', fontSize: 12 }}>{error}</Box> : null}
         {notice ? (

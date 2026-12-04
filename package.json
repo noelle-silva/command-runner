@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build:backend": "node scripts/build-backend.mjs",
+    "build:cli": "go build -C cli -o command-runner-cli.exe ./cmd/command-runner-cli",
     "build:resources": "node scripts/build-resources.mjs",
     "build:ui": "pnpm run build:backend && vite build && pnpm run build:resources",
     "build:exe:dev": "pnpm tauri build --debug --no-bundle --config src-tauri/tauri.conf.dev.json",

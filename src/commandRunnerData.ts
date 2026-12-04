@@ -7,6 +7,8 @@ import type {
   CommandItem,
   CommandRunMode,
   DirectClient,
+  ExternalAPIDraft,
+  ExternalAPIStatus,
   ProcessOwnership,
   PlaceholderSelection,
   QuickRun,
@@ -24,6 +26,7 @@ type CommandRunnerData = {
   commands: CommandItem[]
   collections: CollectionsDoc | null
   quickRuns: QuickRun[]
+  externalApiStatus: ExternalAPIStatus | null
   loading: boolean
   error: string | null
   refresh: () => Promise<void>
@@ -51,6 +54,8 @@ type CommandRunnerActions = {
   saveSettings: (draft: SettingsDraft) => Promise<void>
   addCustomShell: (name: string, exePath: string, argsTemplate: string) => Promise<void>
   removeCustomShell: (id: string) => Promise<void>
+  saveExternalApi: (draft: ExternalAPIDraft) => Promise<ExternalAPIStatus>
+  generateExternalApiKey: () => Promise<string>
 }
 
 export type SettingsDraft = {
@@ -72,38 +77,81 @@ export function useCommandRunnerData(client: DirectClient | null): CommandRunner
   const [commands, setCommands] = React.useState<CommandItem[]>([])
   const [collections, setCollections] = React.useState<CollectionsDoc | null>(null)
   const [quickRuns, setQuickRuns] = React.useState<QuickRun[]>([])
+  const [externalApiStatus, setExternalApiStatus] = React.useState<ExternalAPIStatus | null>(null)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  // refreshGate 实现单飞刷新：在途期间到达的刷新合并为一次尾随补拉，
+  // 等待中的调用方拿到的是补拉完成后的最新快照，避免旧响应覆盖新数据。
+  // gate 绑定所属连接：连接被替换或组件卸载后 gate 作废，在途快照不再落地。
+  const refreshGateRef = React.useRef<{ client: DirectClient; running: Promise<void> | null; rerun: boolean } | null>(null)
 
-  const refresh = React.useCallback(async () => {
+  React.useEffect(() => () => {
+    refreshGateRef.current = null
+  }, [client])
+
+  const refresh = React.useCallback(async (): Promise<void> => {
     if (!client) return
-    setLoading(true)
-    try {
-      const [nextSettings, nextShells, nextRepos, nextCommands, nextCollections, nextQuickRuns] = await Promise.all([
-        client.request<AppSettings>('commandRunner.settings.get'),
-        client.request<{ shells: ShellInfo[] }>('commandRunner.terminals.list'),
-        client.request<{ repos: Repo[] }>('commandRunner.repos.list'),
-        client.request<{ commands: CommandItem[] }>('commandRunner.commands.list', {}),
-        client.request<CollectionsDoc>('commandRunner.collections.list'),
-        client.request<{ quickRuns: QuickRun[] }>('commandRunner.quickRuns.list'),
-      ])
-      setSettings(nextSettings)
-      setShells(nextShells.shells)
-      setRepos(nextRepos.repos)
-      setCommands(nextCommands.commands)
-      setCollections(nextCollections)
-      setQuickRuns(nextQuickRuns.quickRuns)
-      setError(null)
-    } catch (e) {
-      setError(errorMessage(e, '读取数据失败'))
-    } finally {
-      setLoading(false)
+    if (refreshGateRef.current?.client !== client) {
+      refreshGateRef.current = { client, running: null, rerun: false }
     }
+    const gate = refreshGateRef.current
+    if (gate.running) {
+      gate.rerun = true
+      return gate.running
+    }
+
+    const isCurrent = () => refreshGateRef.current === gate
+
+    const task = (async () => {
+      setLoading(true)
+      try {
+        do {
+          gate.rerun = false
+          const [nextSettings, nextShells, nextRepos, nextCommands, nextCollections, nextQuickRuns, nextExternalApiStatus] = await Promise.all([
+            client.request<AppSettings>('commandRunner.settings.get'),
+            client.request<{ shells: ShellInfo[] }>('commandRunner.terminals.list'),
+            client.request<{ repos: Repo[] }>('commandRunner.repos.list'),
+            client.request<{ commands: CommandItem[] }>('commandRunner.commands.list', {}),
+            client.request<CollectionsDoc>('commandRunner.collections.list'),
+            client.request<{ quickRuns: QuickRun[] }>('commandRunner.quickRuns.list'),
+            // 外部控制状态是附加信息：后端暂未提供该接口或调用失败时降级为 null，不阻断主数据加载。
+            client.request<ExternalAPIStatus>('commandRunner.externalApi.status').catch(() => null),
+          ])
+          if (!isCurrent()) return
+          setSettings(nextSettings)
+          setShells(nextShells.shells)
+          setRepos(nextRepos.repos)
+          setCommands(nextCommands.commands)
+          setCollections(nextCollections)
+          setQuickRuns(nextQuickRuns.quickRuns)
+          setExternalApiStatus(nextExternalApiStatus)
+        } while (gate.rerun)
+        if (isCurrent()) setError(null)
+      } catch (e) {
+        if (isCurrent()) setError(errorMessage(e, '读取数据失败'))
+      } finally {
+        if (isCurrent()) {
+          gate.running = null
+          setLoading(false)
+        }
+      }
+    })()
+
+    gate.running = task
+    return task
   }, [client])
 
   React.useEffect(() => {
     void refresh()
   }, [refresh])
+
+  // 数据变更广播（含外部控制访问服务的写入）触发快照重拉；退订即卸载清理。
+  React.useEffect(() => {
+    if (!client) return
+    return client.onEvent(event => {
+      if (event.name === 'data.changed') void refresh()
+    })
+  }, [client, refresh])
 
   const actions = React.useMemo<CommandRunnerActions>(() => {
     if (!client) {
@@ -131,6 +179,8 @@ export function useCommandRunnerData(client: DirectClient | null): CommandRunner
         saveSettings: unavailable,
         addCustomShell: unavailable,
         removeCustomShell: unavailable,
+        saveExternalApi: unavailable,
+        generateExternalApiKey: unavailable,
       }
     }
 
@@ -197,8 +247,23 @@ export function useCommandRunnerData(client: DirectClient | null): CommandRunner
       addCustomShell: (name, exePath, argsTemplate) =>
         mutate('commandRunner.shells.custom.add', { name, exePath, argsTemplate }),
       removeCustomShell: id => mutate('commandRunner.shells.custom.remove', { id }),
+      // 保存外部控制设置：响应同时携带最新设置与运行状态，直接落地为本地事实，无需整表刷新。
+      saveExternalApi: async (draft: ExternalAPIDraft): Promise<ExternalAPIStatus> => {
+        const result = await client.request<{ settings: AppSettings; status: ExternalAPIStatus }>(
+          'commandRunner.externalApi.save',
+          { enabled: draft.enabled, port: draft.port, apiKey: draft.apiKey },
+        )
+        setSettings(result.settings)
+        setExternalApiStatus(result.status)
+        return result.status
+      },
+      // 生成新 Key 只返回结果，不落盘；由用户在表单里确认后随保存生效。
+      generateExternalApiKey: async (): Promise<string> => {
+        const result = await client.request<{ apiKey: string }>('commandRunner.externalApi.generateKey')
+        return result.apiKey
+      },
     }
   }, [client, refresh])
 
-  return { settings, shells, repos, commands, collections, quickRuns, loading, error, refresh, actions }
+  return { settings, shells, repos, commands, collections, quickRuns, externalApiStatus, loading, error, refresh, actions }
 }
