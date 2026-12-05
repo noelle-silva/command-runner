@@ -11,7 +11,6 @@ const backendDir = path.join(appDir, 'backend-go')
 const binariesDir = path.join(appDir, 'src-tauri', 'binaries')
 const targetDir = resolveBuildLocations().rustTargetDir
 const debugDir = path.join(targetDir, 'debug')
-const releaseDir = path.join(targetDir, 'release')
 
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -57,16 +56,11 @@ async function main() {
   const tuple = await hostTuple()
   const output = path.join(binariesDir, sidecarName(tuple))
   const devOutput = path.join(debugDir, devSidecarName())
-  const releaseOutput = path.join(releaseDir, devSidecarName())
   await fs.mkdir(binariesDir, { recursive: true })
   await fs.mkdir(debugDir, { recursive: true })
-  await fs.mkdir(releaseDir, { recursive: true })
   await run('go', ['mod', 'download'], { cwd: backendDir })
   await run('go', ['build', '-trimpath', '-ldflags', '-s -w', '-o', output, '.'], { cwd: backendDir })
   await fs.copyFile(output, devOutput)
-  // Cargo 1.100+ 采用 build/<pkg>/<hash>/out 布局，tauri-build 2.6.x 回溯三级会落到 target/release/build/；
-  // 显式同步一份到 target/release/ 确保 release 装配始终拿到最新 Go sidecar。
-  await fs.copyFile(output, releaseOutput)
 }
 
 main().catch(error => {
