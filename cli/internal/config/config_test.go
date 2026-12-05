@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 )
 
@@ -128,56 +127,46 @@ func TestSaveRoundTripAndPermissions(t *testing.T) {
 }
 
 func TestResolvePathPriority(t *testing.T) {
-	flagPath := filepath.Join(t.TempDir(), "flag.json")
-	envPath := filepath.Join(t.TempDir(), "env.json")
-	t.Setenv(EnvConfigPath, envPath)
+	portableDir := t.TempDir()
+	fakeExe := filepath.Join(portableDir, "command-runner-cli.exe")
+	origExec := executablePath
+	executablePath = func() (string, error) { return fakeExe, nil }
+	t.Cleanup(func() { executablePath = origExec })
 
+	flagPath := filepath.Join(t.TempDir(), "flag.json")
 	got, err := ResolvePath(flagPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != flagPath {
-		t.Fatalf("--config 优先失败: got %s", got)
+		t.Fatalf("--config 优先失败: got %s, want %s", got, flagPath)
 	}
 
 	got, err = ResolvePath("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != envPath {
-		t.Fatalf("环境变量优先失败: got %s", got)
-	}
-
-	t.Setenv(EnvConfigPath, "")
-	got, err = ResolvePath("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defaultPath, err := DefaultPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != defaultPath {
-		t.Fatalf("默认路径解析失败: got %s, want %s", got, defaultPath)
-	}
-	if !strings.HasSuffix(got, filepath.Join(".command-runner-cli", "config.json")) &&
-		!strings.HasSuffix(got, filepath.Join("command-runner-cli", "config.json")) {
-		t.Fatalf("默认路径不符合预期: %s", got)
+	wantPortable := filepath.Join(portableDir, "config.json")
+	if got != wantPortable {
+		t.Fatalf("默认便携路径解析失败: got %s, want %s", got, wantPortable)
 	}
 }
 
-func TestDefaultPathUsesXdgOnNonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows 使用 USERPROFILE")
-	}
-	base := filepath.Join(t.TempDir(), "xdg")
-	t.Setenv("XDG_CONFIG_HOME", base)
+func TestDefaultPathFollowsExecutableDir(t *testing.T) {
+	portableDir := t.TempDir()
+	fakeExe := filepath.Join(portableDir, "command-runner-cli.exe")
+	origExec := executablePath
+	executablePath = func() (string, error) { return fakeExe, nil }
+	t.Cleanup(func() { executablePath = origExec })
+
+	// 不受用户目录或 XDG 环境变量影响，始终落在可执行文件同目录。
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "xdg"))
 	got, err := DefaultPath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(base, ".command-runner-cli", "config.json")
+	want := filepath.Join(portableDir, "config.json")
 	if got != want {
-		t.Fatalf("默认路径 = %s, want %s", got, want)
+		t.Fatalf("默认便携路径 = %s, want %s", got, want)
 	}
 }

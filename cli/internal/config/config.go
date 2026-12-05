@@ -1,9 +1,9 @@
-// Package config 负责 CLI 连接配置的定位、读写与校验。
+// Package config 负责 CLI 便携连接配置的定位、读写与校验。
 //
+// 纯便携配置：配置永远跟随可执行文件，不使用用户主目录或系统配置目录。
 // 配置文件解析优先级：
 //  1. 显式传入的路径（--config <path>）
-//  2. 环境变量 COMMAND_RUNNER_CLI_CONFIG
-//  3. 默认路径（Windows: %USERPROFILE%\.command-runner-cli\config.json，其他平台遵循 XDG / Home）
+//  2. <可执行文件所在目录>/config.json
 package config
 
 import (
@@ -12,23 +12,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
 const (
-	// EnvConfigPath 是指向配置文件的环境变量名。
-	EnvConfigPath = "COMMAND_RUNNER_CLI_CONFIG"
 	// DefaultHost 是未指定 host 时的连接主机。
 	DefaultHost = "127.0.0.1"
 	// DefaultPort 是未指定 port 时的连接端口，与后端外部控制默认端口一致。
 	DefaultPort = 18765
 
-	configDirName  = ".command-runner-cli"
 	configFileName = "config.json"
 	dirPerm        = 0o700
 	filePerm       = 0o600
 )
+
+// executablePath 指向获取当前可执行文件路径的函数，测试可替换以验证便携路径解析。
+var executablePath = os.Executable
 
 // Config 是 CLI 持久化的连接配置。
 type Config struct {
@@ -74,35 +73,28 @@ func MaskKey(key string) string {
 	return key[:edge] + strings.Repeat("*", len(key)-edge*2) + key[len(key)-edge:]
 }
 
-// ResolvePath 按优先级解析配置文件路径。
+// ResolvePath 按优先级解析配置文件路径：显式 --config 优先，否则回落到可执行文件旁的 config.json。
 func ResolvePath(flagPath string) (string, error) {
 	if path := strings.TrimSpace(flagPath); path != "" {
-		return filepath.Abs(path)
-	}
-	if path := strings.TrimSpace(os.Getenv(EnvConfigPath)); path != "" {
 		return filepath.Abs(path)
 	}
 	return DefaultPath()
 }
 
-// DefaultPath 返回当前平台的默认配置文件路径。
+// DefaultPath 返回便携模式下的默认配置文件路径：<可执行文件所在目录>/config.json。
 func DefaultPath() (string, error) {
-	if runtime.GOOS == "windows" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("无法定位用户目录: %w", err)
-		}
-		return filepath.Join(home, configDirName, configFileName), nil
+	exe, err := executablePath()
+	if err != nil {
+		return "", fmt.Errorf("无法定位可执行文件路径: %w", err)
 	}
-	base := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME"))
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("无法定位用户目录: %w", err)
-		}
-		base = filepath.Join(home, ".config")
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
 	}
-	return filepath.Join(base, configDirName, configFileName), nil
+	abs, err := filepath.Abs(exe)
+	if err != nil {
+		return "", fmt.Errorf("无法解析可执行文件目录: %w", err)
+	}
+	return filepath.Join(filepath.Dir(abs), configFileName), nil
 }
 
 // Load 读取配置文件；文件不存在时返回带默认值的空配置且不报错。
