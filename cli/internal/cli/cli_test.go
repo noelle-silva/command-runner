@@ -450,13 +450,22 @@ func TestGlobalFlagAfterSubcommand(t *testing.T) {
 	}
 }
 
-func TestEnvConfigPath(t *testing.T) {
-	env := newTestEnv(t)
-	t.Setenv(config.EnvConfigPath, env.configPath)
+func TestPortableDefaultConfigPath(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	app := New(&stdout, &stderr)
-	if code := app.Run([]string{"health"}); code != ExitOK {
-		t.Fatalf("环境变量配置路径未生效: code=%d stderr=%s", code, stderr.String())
+	if code := app.Run([]string{"config", "path"}); code != ExitOK {
+		t.Fatalf("config path 失败: code=%d stderr=%s", code, stderr.String())
+	}
+	want, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.TrimSpace(stdout.String())
+	if got != want {
+		t.Fatalf("默认便携配置路径 = %q, want %q", got, want)
+	}
+	if filepath.Base(got) != "config.json" {
+		t.Fatalf("默认便携配置文件名应为 config.json，实际: %s", got)
 	}
 }
 

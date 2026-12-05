@@ -50,15 +50,14 @@ pnpm run build:cli
    command-runner-cli health
    ```
 
-## 配置管理
+## 配置管理（纯便携）
+
+配置永远跟随可执行文件，不使用用户主目录或系统配置目录（无 `%USERPROFILE%`、无 `%APPDATA%`、无 `~/.config`）。
 
 配置文件解析优先级：
 
 1. `--config <路径>`
-2. 环境变量 `COMMAND_RUNNER_CLI_CONFIG`
-3. 默认路径：
-   - Windows：`%USERPROFILE%\.command-runner-cli\config.json`
-   - 其他平台：`$XDG_CONFIG_HOME/.command-runner-cli/config.json`（未设置时回落 `~/.config/...`）
+2. `<可执行文件所在目录>/config.json`
 
 配置字段：`host`（默认 `127.0.0.1`）、`port`（默认 `18765`）、`apiKey`。
 保存时目录权限收紧为 `0700`、文件权限为 `0600`。

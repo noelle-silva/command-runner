@@ -52,10 +52,9 @@ func (a *App) printRootHelp(w io.Writer) {
 func (a *App) printConfigHelp(w io.Writer) {
 	fmt.Fprintf(w, `用法: command-runner-cli config <子命令> [参数...]
 
-管理 CLI 连接配置。配置文件解析优先级:
+管理 CLI 便携连接配置。配置文件解析优先级:
   1. --config <路径>
-  2. 环境变量 COMMAND_RUNNER_CLI_CONFIG
-  3. 默认路径（Windows: %%USERPROFILE%%\.command-runner-cli\config.json）
+  2. <可执行文件所在目录>/config.json
 
 子命令:
   set     保存 host / port / apiKey
