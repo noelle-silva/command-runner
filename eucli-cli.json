@@ -1,0 +1,13 @@
+{
+  "id": "command-runner-cli",
+  "name": "command-runner-cli",
+  "description": "Command Runner 独立外部控制命令行管理工具（管理仓库、命令、收藏夹与快捷运行配置）",
+  "versionSource": "cli/release.json",
+  "package": {
+    "windowsExecutable": "command-runner-cli.exe",
+    "include": ["cli/README.md"]
+  },
+  "verify": {
+    "versionArgs": ["--version"]
+  }
+}
