@@ -1,57 +1,17 @@
 # command-runner
 
-以仓库为单位管理和一键运行命令行命令的 Fast Window v5 App（Go sidecar 架构）。
+以仓库为单位管理并一键运行命令行命令的 Fast Window v5 桌面应用（Tauri v2 壳 + Go sidecar 架构）。
 
-## 功能
+**职责边界**
+- 负责：以仓库为维度管理命令、收藏夹、快捷运行与终端继承策略，并在对应仓库目录下执行命令；通过外部控制 HTTP API 配合配套 CLI 管理配置。
+- 不负责：发版事务与远程凭据管理（由外部发布协议工具负责）；外部控制接口仅管理配置，不暴露命令执行或进程控制能力。
 
-- **仓库管理**：注册本地仓库目录（支持系统目录选择对话框），支持重命名、更换路径、删除。
-- **命令管理**：以仓库为维度维护命令，每条命令拥有独立配置：
-  - 命令脚本（支持多行）。
-  - 备注说明。
-  - 运行前二次确认开关。
-  - 窗口关闭策略：执行完保留窗口 / 倒计时自动关闭（秒数可配）/ 立即关闭。
-  - 终端指定（可留空继承）。
-- **命令行终端**：
-  - 自动探测本机常用终端：`cmd`、`powershell`、`pwsh`、`git-bash`、`wsl`。
-  - 支持浏览选择本机任意 `.exe` 登记为自定义终端（参数模板使用 `{command}` 占位）。
-  - 三级继承：命令级 > 仓库级 > 全局默认。
-- **运行机制**：点击运行后由 Go 后端在仓库工作目录下拉起**独立命令行窗口**执行，不在 App 内嵌输出。
+## 导航
 
-## 架构
-
-- Tauri v2 App 壳（Rust），Go sidecar 通过本地 WebSocket 提供 RPC（`commandRunner.*`）。
-- 命令执行统一由外层 `wrapper.cmd` 串联：`cmd /c|/k` + 环境变量传路径（规避编码与元字符问题），关闭策略全部由外层统一实现。
-- 脚本按终端类型落盘为 `.cmd` / `.ps1`（UTF-8 BOM）/ `.sh`（LF），执行完自动清理。
-
-## 常用命令
-
-多开（同一台机器同时跑多份互不干扰）见 [launch/README.md](launch/README.md)。
-把编译产物、发版包放到别处开发见 [dev/README.md](dev/README.md)。
-
-```powershell
-pnpm run build:backend      # 构建 Go sidecar
-pnpm run tauri:dev          # 开发启动（端口按 launch/launch.local.json 对齐）
-pnpm run build:ui           # backend + vite + resources
-pnpm run build:exe:dev      # dev exe
-pnpm run build:app:dev      # dev staging 容器
-pnpm run build:app          # release staging 容器
-pnpm run apps:version:check # 版本一致性
-```
-
-## 验收
-
-```powershell
-go test ./...            # 在 backend-go 下执行
-cargo test --manifest-path src-tauri/Cargo.toml
-pnpm exec tsc --noEmit
-pnpm run build:ui
-pnpm run build:app:dev
-```
-
-手动验收要点：
-
-- 注册仓库 → 新建命令 → 一键运行，独立窗口在仓库目录下执行。
-- 三种关闭策略均按预期生效（保留 / 倒计时 / 立即）。
-- 二次确认弹窗内容正确，取消不执行。
-- 终端三级继承解析正确，不可用终端在选择器中禁用。
-- 自定义终端可添加 / 移除，可参与继承链。
+| 文档 | 干嘛的 | 什么时候必读 |
+| --- | --- | --- |
+| [文档总索引](docs/README.md) | 专题文档入口（本地开发、构建与测试验证） | 准备本地启动、构建、打包或跑测试时 |
+| [命令行工具 (`cli/`)](cli/README.md) | 独立配置管理 CLI `command-runner-cli` 的定位、安全边界、便携配置与构建 | 使用或维护外部控制 CLI 时 |
+| [开发配置 (`dev/`)](dev/README.md) | 本机编译产物与发版包输出目录覆盖规则 | 需要把构建/打包输出改到自定义目录时 |
+| [启动配置 (`launch/`)](launch/README.md) | 多实例隔离标识、数据目录与开发服务器端口配置 | 本机多分支或同时运行多份实例时 |
+| [开发工具 (`.dev-tools/`)](.dev-tools/README.md) | 仓内开发适配器与分支配置渲染说明 | 调整开分支自动生成规则时 |
