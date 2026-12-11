@@ -22,7 +22,7 @@ import { QuickRunDialog } from './components/QuickRunDialog'
 import { QuickRunPage } from './components/QuickRunPage'
 import { QuickRunResultDialog } from './components/QuickRunResultDialog'
 import { SettingsDialog } from './components/SettingsDialog'
-import { createDirectClient } from './directClient'
+import { createDirectClient, isTauriRuntime } from './directClient'
 import { useCommandRunnerData, type SettingsDraft } from './commandRunnerData'
 import { selectRepoCollections } from './collectionsTree'
 import { useFolderNavigation } from './folderNavigation'
@@ -46,7 +46,18 @@ import type {
 import { DEFAULT_LAUNCH_INFO } from './types'
 import './styles.css'
 
-const appWindow = getCurrentWindow()
+// getTauriWindowSafe 只在 Tauri 运行时取当前窗口：
+// 浏览器开发快检模式下返回 null，窗口控制与拖拽随之安全降级。
+function getTauriWindowSafe(): ReturnType<typeof getCurrentWindow> | null {
+  if (!isTauriRuntime()) return null
+  try {
+    return getCurrentWindow()
+  } catch {
+    return null
+  }
+}
+
+const appWindow = getTauriWindowSafe()
 
 type DialogState =
   | { kind: 'none' }
@@ -180,6 +191,7 @@ function App() {
   const markAppReady = React.useCallback(() => {
     if (readyRef.current) return
     readyRef.current = true
+    if (!isTauriRuntime()) return
     void invoke('app_ready').catch(() => {})
   }, [])
 
@@ -203,7 +215,7 @@ function App() {
     setPhase('starting')
     closeActiveClient()
     try {
-      if (options?.restartBackend) await invoke('restart_backend')
+      if (options?.restartBackend && isTauriRuntime()) await invoke('restart_backend')
       nextClient = await createDirectClient()
       await nextClient.request<Record<string, unknown>>('commandRunner.health')
       if (connectIdRef.current !== connectId) {
@@ -277,10 +289,16 @@ function App() {
   React.useEffect(() => {
     let cancelled = false
     void (async () => {
-      const [nextLaunchInfo, nextInitialCommand] = await Promise.all([
-        invoke<FwLaunchInfo>('fw_launch_info').catch(() => DEFAULT_LAUNCH_INFO),
-        invoke<string | null>('fw_initial_command').catch(() => null),
-      ])
+      let nextLaunchInfo: FwLaunchInfo = DEFAULT_LAUNCH_INFO
+      let nextInitialCommand: string | null = null
+      if (isTauriRuntime()) {
+        const [launchInfoResult, initialCommandResult] = await Promise.all([
+          invoke<FwLaunchInfo>('fw_launch_info').catch(() => DEFAULT_LAUNCH_INFO),
+          invoke<string | null>('fw_initial_command').catch(() => null),
+        ])
+        nextLaunchInfo = launchInfoResult
+        nextInitialCommand = initialCommandResult
+      }
       if (cancelled) return
       setLaunchInfo(nextLaunchInfo)
       await connect()
@@ -292,6 +310,7 @@ function App() {
   }, [])
 
   React.useEffect(() => {
+    if (!isTauriRuntime()) return
     let unlisten: (() => void) | null = null
     let cancelled = false
     void listen<{ command?: string }>('fw-app-command', event => {
@@ -538,7 +557,7 @@ function App() {
       <CssBaseline />
       <main className="cr-app">
         <AppTopbar
-          standalone={launchInfo.standalone}
+          standalone={isTauriRuntime() && launchInfo.standalone}
           disabled={controlsDisabled}
           repoItems={repoNavItems}
           activeRepoKey={activeRepoId}
@@ -549,11 +568,11 @@ function App() {
           onOpenRepo={openRepoByKey}
           onOpenSpace={openSpaceByKey}
           onOpenSettings={openSettings}
-          onStartDragging={() => appWindow.startDragging()}
+          onStartDragging={() => appWindow?.startDragging()}
           windowActions={{
-            minimize: () => appWindow.minimize(),
-            toggleMaximize: () => appWindow.toggleMaximize(),
-            closeToTray: () => invoke('hide_to_tray'),
+            minimize: () => appWindow?.minimize(),
+            toggleMaximize: () => appWindow?.toggleMaximize(),
+            closeToTray: () => (isTauriRuntime() ? invoke('hide_to_tray') : undefined),
           }}
         />
 

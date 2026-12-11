@@ -9,6 +9,13 @@ type BackendEndpoint = {
   protocolVersion: number
 }
 
+// CommandRunnerDevEndpoint 是 Vite 开发期只读桥接端点返回的后台连接信息。
+export type CommandRunnerDevEndpoint = {
+  url: string
+  token: string
+  dataDir: string
+}
+
 type PendingRequest = {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
@@ -29,6 +36,48 @@ function endpointUrlWithToken(endpoint: BackendEndpoint): string {
   if (!endpoint.token) throw new Error('后台 endpoint token 缺失')
   const sep = endpoint.url.includes('?') ? '&' : '?'
   return `${endpoint.url}${sep}token=${encodeURIComponent(endpoint.token)}`
+}
+
+// isTauriRuntime 判定当前页面是否运行在 Tauri WebView 中：
+// 只有 Tauri 注入 __TAURI_INTERNALS__，浏览器开发快检模式下它不存在。
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined'
+    && typeof (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ === 'object'
+}
+
+// readCommandRunnerDevEndpoint 读取 Vite 开发期只读桥接端点：
+// 仅在开发服务器且非 Tauri 运行时生效，正式构建与 Tauri 路径完全不走这里。
+export async function readCommandRunnerDevEndpoint(): Promise<CommandRunnerDevEndpoint | null> {
+  const env = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env
+  if (!env?.DEV || isTauriRuntime()) return null
+  const response = await fetch('/__command_runner_dev_endpoint', { cache: 'no-store' })
+  if (!response.ok) throw new Error(`开发桥接端点不可用：HTTP ${response.status}`)
+  const payload = await response.json() as Partial<CommandRunnerDevEndpoint>
+  if (typeof payload.url !== 'string' || !payload.url.startsWith('ws://127.0.0.1:')) {
+    throw new Error('开发桥接端点返回的后台 url 不合法')
+  }
+  if (typeof payload.token !== 'string' || !payload.token) {
+    throw new Error('开发桥接端点返回的后台 token 缺失')
+  }
+  if (typeof payload.dataDir !== 'string' || !payload.dataDir) {
+    throw new Error('开发桥接端点返回的 dataDir 缺失')
+  }
+  return { url: payload.url, token: payload.token, dataDir: payload.dataDir }
+}
+
+async function resolveBackendEndpoint(): Promise<BackendEndpoint> {
+  if (!isTauriRuntime()) {
+    const devEndpoint = await readCommandRunnerDevEndpoint()
+    if (!devEndpoint) throw new Error('浏览器开发快检模式缺少开发桥接端点')
+    return {
+      mode: 'direct',
+      transport: 'local-websocket',
+      url: devEndpoint.url,
+      token: devEndpoint.token,
+      protocolVersion: 1,
+    }
+  }
+  return invoke<BackendEndpoint>('backend_endpoint')
 }
 
 function waitForOpen(ws: WebSocket) {
@@ -139,7 +188,7 @@ class CommandRunnerDirectClient implements DirectClient {
   }
 
   private async connect(): Promise<void> {
-    const endpoint = await invoke<BackendEndpoint>('backend_endpoint')
+    const endpoint = await resolveBackendEndpoint()
     const ws = new WebSocket(endpointUrlWithToken(endpoint))
     this.ws = ws
     ws.addEventListener('message', event => this.handleMessage(event))

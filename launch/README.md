@@ -26,4 +26,22 @@
 - `pnpm run dev`（vite 配置）与 `pnpm run tauri:dev` 都按 `devServerPort` 对齐前端开发服务器端口。
 - 正式发版包从不包含这份文件。
 
+## 隔离托管清单
+
+`eucli-inst` 用的声明式清单也放在本目录，由租约统一分配端口与隔离目录，所有运行数据不落源码工作区：
+
+| 清单 | 用途 | 对应验收原子 |
+| --- | --- | --- |
+| [`eucli-inst.toml`](eucli-inst.toml) | 轻量快检档：动态端口拉起 Go 侧车与 Vite 开发服务器，供无头浏览器驱动真实页面 | [`verify-ui-light`](../.dev-tools/general-verification-tools/verify-ui-light/README.md) |
+| [`eucli-inst-desktop.toml`](eucli-inst-desktop.toml) | 完整静默实机档：租约临时目录内组装独立桌面副本并静默启动真实 Tauri 客户端 | [`verify-desktop-silent`](../.dev-tools/general-verification-tools/verify-desktop-silent/README.md) |
+
+模板变量用法：
+
+- `{{port.<名称>}}`：租约分配的命名端口（`web` / `cdp`）；
+- `{{dir.<名称>}}`：租约隔离目录（`data` / `temp` / `logs` / `user_data` / `evidence`）；
+- `{{instance}}`：本次租约实例名，用于桌面单实例标识；
+- `{{var.<名称>}}`：调用方通过 `--var 名称=值` 注入，例如 `backend_exe` 与 `app_dir`。
+
+两份清单都开启 `[protect] paths = ["data"]` 与 `git_clean = true`：运行前后数据目录与 Git 工作区必须保持一致，任何越权改写都会让验收失败。
+
 <!-- edm-dep: launch/launch.example.json @ 05c02bea0a3d -->
