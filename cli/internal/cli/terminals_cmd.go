@@ -1,7 +1,5 @@
 package cli
 
-import "fmt"
-
 func (a *App) runTerminals(opts globalOptions, args []string) error {
 	if len(args) == 0 {
 		return usageErrorf("缺少子命令: terminals list")
@@ -38,7 +36,7 @@ func (a *App) runTerminalsList(opts globalOptions, args []string) error {
 		return a.writeJSON(map[string]any{"shells": shells})
 	}
 	if len(shells) == 0 {
-		fmt.Fprintln(a.out, "没有可用的终端。")
+		a.out.println("没有可用的终端。")
 		return nil
 	}
 	view := table{headers: []string{"ID", "名称", "内置", "可用", "程序路径"}}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -36,8 +35,6 @@ const (
 	maxEmbeddedRunLimit     = 99
 	defaultProcessOwnership = ownershipDetached
 	defaultRunMode          = runModeConsole
-	// defaultExternalAPIPort 是外部控制访问服务的推荐默认端口，仅用于界面提示与默认值。
-	defaultExternalAPIPort = 18765
 )
 
 type appSettings struct {
@@ -302,8 +299,4 @@ func (svc *service) runTmpPath() string {
 
 func joinPath(dir, name string) string {
 	return dir + string(os.PathSeparator) + name
-}
-
-func nowStamp() string {
-	return time.Now().UTC().Format(time.RFC3339)
 }

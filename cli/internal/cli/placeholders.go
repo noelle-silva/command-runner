@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"fast-window-command-runner-cli/internal/client"
@@ -27,7 +26,7 @@ func printPlaceholders(a *App, placeholders []client.Placeholder) {
 	if len(placeholders) == 0 {
 		return
 	}
-	fmt.Fprintln(a.out, "占位符  :")
+	a.out.println("占位符  :")
 	for _, item := range placeholders {
 		mode := item.ValueMode
 		if mode == "" {
@@ -37,6 +36,6 @@ func printPlaceholders(a *App, placeholders []client.Placeholder) {
 		if len(item.Values) > 0 {
 			values = strings.Join(item.Values, ", ")
 		}
-		fmt.Fprintf(a.out, "  - {{%s}} [%s] 候选值: %s\n", item.Name, mode, values)
+		a.out.printf("  - {{%s}} [%s] 候选值: %s\n", item.Name, mode, values)
 	}
 }

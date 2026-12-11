@@ -11,7 +11,6 @@ const createNewConsoleFlag = 0x00000010
 
 type runPlan struct {
 	shell            shellDef
-	wrapperPath      string
 	scriptPath       string
 	keepOpen         bool
 	countdown        int
@@ -173,18 +172,24 @@ func inlineCmdLiteral(path string) string {
 	return `"` + path + `"`
 }
 
+// writef 向内存字符串构建器写入格式化文本；strings.Builder 的写入不会失败，
+// 显式忽略错误只是因为 fmt.Fprintf 的接口形态要求返回错误。
+func writef(b *strings.Builder, format string, args ...any) {
+	_, _ = fmt.Fprintf(b, format, args...)
+}
+
 func (svc *service) buildWrapperScript(plan runPlan, workDir string) string {
 	var b strings.Builder
 	b.WriteString("@echo off\r\n")
 	b.WriteString("chcp 65001 >nul\r\n")
 	b.WriteString("title Command Runner\r\n")
-	b.WriteString(fmt.Sprintf("cd /d %s\r\n", inlineCmdLiteral(workDir)))
+	writef(&b, "cd /d %s\r\n", inlineCmdLiteral(workDir))
 	b.WriteString(buildWrapperShellLineWithWorkDir(plan.shell, plan.scriptPath, workDir))
 	b.WriteString("\r\n")
 	if plan.countdown > 0 {
 		b.WriteString("echo.\r\n")
-		b.WriteString(fmt.Sprintf("echo [Command Runner] Auto close in %d seconds. Press Ctrl+C to cancel.\r\n", plan.countdown))
-		b.WriteString(fmt.Sprintf("timeout /t %d >nul\r\n", plan.countdown))
+		writef(&b, "echo [Command Runner] Auto close in %d seconds. Press Ctrl+C to cancel.\r\n", plan.countdown)
+		writef(&b, "timeout /t %d >nul\r\n", plan.countdown)
 	}
 	return b.String()
 }

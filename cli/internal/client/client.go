@@ -118,11 +118,14 @@ func (c *Client) do(method, path string, query url.Values, body any, out any) er
 	if err != nil {
 		return fmt.Errorf("无法连接 Command Runner (%s): %w", c.baseURL, err)
 	}
-	defer resp.Body.Close()
 
-	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize))
-	if err != nil {
-		return fmt.Errorf("读取响应失败: %w", err)
+	payload, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBodySize))
+	closeErr := resp.Body.Close()
+	if readErr != nil {
+		return fmt.Errorf("读取响应失败: %w", readErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("关闭响应体失败: %w", closeErr)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

@@ -3,12 +3,11 @@ import AddIcon from '@mui/icons-material/Add'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material'
 import { QuickRunCard } from './QuickRunCard'
-import type { CommandItem, QuickRun, Repo } from '../types'
+import type { CommandItem, QuickRun } from '../types'
 
 type QuickRunPageProps = {
   quickRuns: QuickRun[]
   commands: CommandItem[]
-  repos: Repo[]
   disabled?: boolean
   onBack: () => void
   onCreate: () => void
@@ -20,7 +19,6 @@ type QuickRunPageProps = {
 export function QuickRunPage({
   quickRuns,
   commands,
-  repos,
   disabled = false,
   onBack,
   onCreate,

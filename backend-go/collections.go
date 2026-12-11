@@ -315,12 +315,25 @@ func (svc *service) ensureCollections() error {
 		commandByID[item.ID] = item
 	}
 
+	pruneMissingRepoNodes(doc, repoIDs)
+	claimed := rebuildChildrenReferences(doc, commandByID)
+	ensureRepoRootNodes(doc, repoIDs)
+	appendUnclaimedCommands(doc, commandsDoc.Commands, repoIDs, claimed)
+	return svc.writeCollections(doc)
+}
+
+// pruneMissingRepoNodes 清除不存在仓库的收藏夹节点。
+func pruneMissingRepoNodes(doc collectionsDoc, repoIDs map[string]bool) {
 	for id, node := range doc.Nodes {
 		if node == nil || !repoIDs[node.RepoID] {
 			delete(doc.Nodes, id)
 		}
 	}
+}
 
+// rebuildChildrenReferences 清除无效/跨仓库/重复的 children 引用，
+// 按节点 id 稳定顺序保留第一个引用，返回已被引用的节点集合。
+func rebuildChildrenReferences(doc collectionsDoc, commandByID map[string]command) map[string]bool {
 	claimed := map[string]bool{}
 	nodeIDs := make([]string, 0, len(doc.Nodes))
 	for id := range doc.Nodes {
@@ -332,45 +345,54 @@ func (svc *service) ensureCollections() error {
 		if node == nil {
 			continue
 		}
-		next := make([]string, 0, len(node.Children))
-		for _, childID := range node.Children {
-			if claimed[childID] {
-				continue
-			}
-			if childNode, isFolder := doc.Nodes[childID]; isFolder {
-				if childNode == nil || childNode.RepoID != node.RepoID {
-					continue
-				}
-				claimed[childID] = true
-				next = append(next, childID)
-				continue
-			}
-			cmd, exists := commandByID[childID]
-			if !exists || cmd.RepoID != node.RepoID {
-				continue
-			}
-			claimed[childID] = true
-			next = append(next, childID)
-		}
-		node.Children = next
+		node.Children = validChildren(node, doc.Nodes, commandByID, claimed)
 	}
+	return claimed
+}
 
+// validChildren 过滤单个收藏夹节点的 children，并把保留项登记为已引用。
+func validChildren(node *collectionNode, nodes map[string]*collectionNode, commandByID map[string]command, claimed map[string]bool) []string {
+	next := make([]string, 0, len(node.Children))
+	for _, childID := range node.Children {
+		if claimed[childID] || !childBelongsToRepo(childID, node.RepoID, nodes, commandByID) {
+			continue
+		}
+		claimed[childID] = true
+		next = append(next, childID)
+	}
+	return next
+}
+
+// childBelongsToRepo 判断 children 引用是否指向同仓库的有效收藏夹或命令。
+func childBelongsToRepo(childID, repoID string, nodes map[string]*collectionNode, commandByID map[string]command) bool {
+	if childNode, isFolder := nodes[childID]; isFolder {
+		return childNode != nil && childNode.RepoID == repoID
+	}
+	cmd, exists := commandByID[childID]
+	return exists && cmd.RepoID == repoID
+}
+
+// ensureRepoRootNodes 保证每个仓库都有根节点。
+func ensureRepoRootNodes(doc collectionsDoc, repoIDs map[string]bool) {
+	for repoID := range repoIDs {
+		if root, ok := doc.Nodes[repoID]; !ok || root == nil {
+			doc.Nodes[repoID] = newRepoRootNode(repoID)
+		}
+	}
+}
+
+// appendUnclaimedCommands 把未被任何收藏夹引用的命令按存储顺序补回仓库根节点。
+func appendUnclaimedCommands(doc collectionsDoc, commands []command, repoIDs map[string]bool, claimed map[string]bool) {
 	appended := map[string][]string{}
-	for _, item := range commandsDoc.Commands {
+	for _, item := range commands {
 		if !repoIDs[item.RepoID] || claimed[item.ID] {
 			continue
 		}
 		appended[item.RepoID] = append(appended[item.RepoID], item.ID)
 	}
-	for repoID := range repoIDs {
-		root, ok := doc.Nodes[repoID]
-		if !ok || root == nil {
-			root = newRepoRootNode(repoID)
-			doc.Nodes[repoID] = root
-		}
-		if extra := appended[repoID]; len(extra) > 0 {
+	for repoID, extra := range appended {
+		if root := doc.Nodes[repoID]; root != nil {
 			root.Children = append(root.Children, extra...)
 		}
 	}
-	return svc.writeCollections(doc)
 }

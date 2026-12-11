@@ -35,24 +35,36 @@ func usageErrorf(format string, args ...any) error {
 
 // App 承载一次 CLI 调用的输入输出流；不直接依赖 os.Stdout，便于测试。
 type App struct {
-	out    io.Writer
-	errOut io.Writer
+	out    *printWriter
+	errOut *printWriter
 }
 
 // New 创建 CLI 应用实例。
 func New(out, errOut io.Writer) *App {
-	return &App{out: out, errOut: errOut}
+	return &App{out: newPrintWriter(out), errOut: newPrintWriter(errOut)}
 }
 
 // Run 执行一次命令行调用并返回退出码。
+// 标准输出写入失败属于真实错误：命令成功或已输出帮助但内容没能完整交付时，
+// 同样必须以非零退出，因此统一在退出码为成功时复查写错误。
 func (a *App) Run(args []string) int {
+	code := a.run(args)
+	if code == ExitOK {
+		if err := a.outputError(); err != nil {
+			return a.reportError(err)
+		}
+	}
+	return code
+}
+
+func (a *App) run(args []string) int {
 	opts, rest, err := extractLeadingGlobals(args)
 	if err != nil {
 		return a.reportError(err)
 	}
 	if len(rest) == 0 {
 		a.printRootHelp(a.errOut)
-		fmt.Fprintln(a.errOut, "\n提示: 运行 'command-runner-cli --help' 查看完整用法。")
+		a.errOut.println("\n提示: 运行 'command-runner-cli --help' 查看完整用法。")
 		return ExitUsage
 	}
 
@@ -60,12 +72,12 @@ func (a *App) Run(args []string) int {
 	switch command {
 	case "-h", "--help", "help":
 		if command == "help" && len(body) > 0 {
-			return a.Run(append(append([]string{}, body...), "--help"))
+			return a.run(append(append([]string{}, body...), "--help"))
 		}
 		a.printRootHelp(a.out)
 		return ExitOK
 	case "-v", "--version", "version":
-		fmt.Fprintf(a.out, "command-runner-cli %s\n", Version)
+		a.out.printf("command-runner-cli %s\n", Version)
 		return ExitOK
 	case "config":
 		// config 是配置管理命令，--host/--port/--key 属于它自己的字段参数，
@@ -106,15 +118,23 @@ func (a *App) Run(args []string) int {
 	return a.reportError(err)
 }
 
+// outputError 把标准输出写失败转换成真实错误。
+func (a *App) outputError() error {
+	if a.out.err == nil {
+		return nil
+	}
+	return fmt.Errorf("写出输出失败: %w", a.out.err)
+}
+
 // reportError 输出错误并按错误类型返回退出码。
 func (a *App) reportError(err error) int {
 	var usageErr *UsageError
 	if errors.As(err, &usageErr) {
-		fmt.Fprintf(a.errOut, "错误: %s\n", usageErr.Message)
-		fmt.Fprintln(a.errOut, "提示: 运行 'command-runner-cli --help' 查看用法。")
+		a.errOut.printf("错误: %s\n", usageErr.Message)
+		a.errOut.println("提示: 运行 'command-runner-cli --help' 查看用法。")
 		return ExitUsage
 	}
-	fmt.Fprintf(a.errOut, "错误: %v\n", err)
+	a.errOut.printf("错误: %v\n", err)
 	return ExitError
 }
 
@@ -137,7 +157,7 @@ func extractLeadingGlobals(args []string) (globalOptions, []string, error) {
 }
 
 // parseFlags 解析子命令参数，并把 -h/--help 转换为统一的帮助输出。
-func (a *App) parseFlags(fs *flagSet, args []string, printHelp func(io.Writer)) error {
+func (a *App) parseFlags(fs *flagSet, args []string, printHelp func(*printWriter)) error {
 	err := fs.Parse(args)
 	if err == nil {
 		return nil

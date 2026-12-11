@@ -7,9 +7,36 @@ import (
 	"strings"
 )
 
+// printWriter 收敛 CLI 人类可读输出的写入口：首次写入失败后停止继续写入，
+// 并保留错误，由 App.Run 在返回前统一转成退出码，避免在每个输出点重复错误分支。
+type printWriter struct {
+	w   io.Writer
+	err error
+}
+
+func newPrintWriter(w io.Writer) *printWriter {
+	return &printWriter{w: w}
+}
+
+// printf 输出格式化文本；写入失败时记录错误并停止后续输出。
+func (p *printWriter) printf(format string, args ...any) {
+	if p.err != nil {
+		return
+	}
+	_, p.err = fmt.Fprintf(p.w, format, args...)
+}
+
+// println 输出一行文本；写入失败时记录错误并停止后续输出。
+func (p *printWriter) println(args ...any) {
+	if p.err != nil {
+		return
+	}
+	_, p.err = fmt.Fprintln(p.w, args...)
+}
+
 // writeJSON 输出标准格式化 JSON。
 func (a *App) writeJSON(value any) error {
-	encoder := json.NewEncoder(a.out)
+	encoder := json.NewEncoder(a.out.w)
 	encoder.SetIndent("", "  ")
 	encoder.SetEscapeHTML(false)
 	return encoder.Encode(value)
@@ -27,7 +54,7 @@ func (t *table) addRow(cells ...string) {
 }
 
 // render 以稳定的列宽输出表格。
-func (t *table) render(w io.Writer) {
+func (t *table) render(w *printWriter) {
 	widths := make([]int, len(t.headers))
 	for index, header := range t.headers {
 		widths[index] = displayWidth(header)
@@ -55,7 +82,7 @@ func (t *table) render(w io.Writer) {
 				parts = append(parts, cell+strings.Repeat(" ", padding))
 			}
 		}
-		fmt.Fprintln(w, strings.TrimRight(strings.Join(parts, "  "), " "))
+		w.println(strings.TrimRight(strings.Join(parts, "  "), " "))
 	}
 	writeLine(t.headers)
 	separator := make([]string, len(t.headers))

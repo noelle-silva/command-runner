@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -108,10 +107,10 @@ func (a *App) runConfigSet(globalConfigPath string, args []string) error {
 		return err
 	}
 
-	fmt.Fprintf(a.out, "已保存配置: %s\n", resolvedPath)
-	fmt.Fprintf(a.out, "  host: %s\n", cfg.Host)
-	fmt.Fprintf(a.out, "  port: %d\n", cfg.Port)
-	fmt.Fprintf(a.out, "  key : %s\n", maskedKeyText(config.MaskKey(cfg.APIKey)))
+	a.out.printf("已保存配置: %s\n", resolvedPath)
+	a.out.printf("  host: %s\n", cfg.Host)
+	a.out.printf("  port: %d\n", cfg.Port)
+	a.out.printf("  key : %s\n", maskedKeyText(config.MaskKey(cfg.APIKey)))
 	return nil
 }
 
@@ -143,10 +142,10 @@ func (a *App) runConfigShow(globalConfigPath string, args []string) error {
 	if *jsonOut {
 		return a.writeJSON(view)
 	}
-	fmt.Fprintf(a.out, "配置文件: %s\n", view.Path)
-	fmt.Fprintf(a.out, "host    : %s\n", view.Host)
-	fmt.Fprintf(a.out, "port    : %d\n", view.Port)
-	fmt.Fprintf(a.out, "apiKey  : %s\n", maskedKeyText(view.APIKey))
+	a.out.printf("配置文件: %s\n", view.Path)
+	a.out.printf("host    : %s\n", view.Host)
+	a.out.printf("port    : %d\n", view.Port)
+	a.out.printf("apiKey  : %s\n", maskedKeyText(view.APIKey))
 	return nil
 }
 
@@ -163,7 +162,7 @@ func (a *App) runConfigPath(globalConfigPath string, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(a.out, resolvedPath)
+	a.out.println(resolvedPath)
 	return nil
 }
 
