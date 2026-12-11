@@ -362,7 +362,6 @@ async function runInner() {
   log(`内层启动：lease=${leaseId} webPort=${webPort}`)
   log(`证据目录：${evidenceDir}`)
 
-  let opened = false
   try {
     const endpointUrl = `http://127.0.0.1:${webPort}/__command_runner_dev_endpoint`
     const response = await fetch(endpointUrl, { cache: 'no-store' })
@@ -390,7 +389,6 @@ async function runInner() {
     log('开发桥接端点校验通过')
 
     playwright(session, ['open'])
-    opened = true
     // 浏览器默认会请求 favicon.ico，这是与页面逻辑无关的固定噪声；
     // 在首次导航前用最小 SVG 应答，保证 console error 断言只反映真实页面错误。
     playwright(session, [
@@ -482,12 +480,11 @@ async function runInner() {
     fs.writeFileSync(path.join(evidenceDir, REPORT_FILE), `${JSON.stringify(report, null, 2)}\n`)
     log('PASS：轻量快检档界面自动化验收通过')
   } finally {
-    if (opened) {
-      try {
-        playwright(session, ['close'])
-      } catch (error) {
-        log(`回收无头浏览器失败（忽略）：${errorText(error)}`)
-      }
+    // finally 始终尝试关闭会话：浏览器未成功建立时该调用失败可安全忽略。
+    try {
+      playwright(session, ['close'])
+    } catch (error) {
+      log(`回收无头浏览器失败（忽略）：${errorText(error)}`)
     }
   }
 }
