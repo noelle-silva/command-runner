@@ -1,0 +1,22 @@
+version = 1
+app = "command-runner"
+
+[resources]
+ports = ["cdp"]
+dirs = ["data", "temp", "logs", "user_data", "evidence"]
+
+[env]
+COMMAND_RUNNER_SILENT_APP_DIR = "{{var.app_dir}}"
+COMMAND_RUNNER_SILENT_TEMP_DIR = "{{dir.temp}}"
+COMMAND_RUNNER_SILENT_CDP_PORT = "{{port.cdp}}"
+COMMAND_RUNNER_SILENT_INSTANCE = "{{instance}}"
+COMMAND_RUNNER_SILENT_DATA_DIR = "{{dir.data}}"
+
+[[process]]
+name = "desktop-silent"
+cmd = ["node", "scripts/launch-desktop-silent.mjs"]
+ready = { http = "http://127.0.0.1:{{port.cdp}}/json/version", timeout_ms = 60000 }
+
+[protect]
+paths = ["data"]
+git_clean = true
