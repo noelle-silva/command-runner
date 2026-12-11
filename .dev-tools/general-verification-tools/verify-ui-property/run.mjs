@@ -332,7 +332,7 @@ const INVARIANT_STATE_EXPRESSION = "() => ({"
 
 const DIALOG_STATE_EXPRESSION = "() => ({"
   + " dialogs: document.querySelectorAll('[role=dialog]').length,"
-  + " title: (document.querySelector('#cr-dialog-title')?.textContent || '').trim()"
+  + " title: (document.querySelector('#cr-dialog-title h2')?.textContent || '').trim()"
   + ' })'
 
 async function waitForMainReady(session, timeoutMs = 60_000) {
