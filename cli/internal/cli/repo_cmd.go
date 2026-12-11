@@ -107,7 +107,7 @@ func (a *App) runRepoList(opts globalOptions, args []string) error {
 		return a.writeJSON(map[string]any{"repos": repos})
 	}
 	if len(repos) == 0 {
-		fmt.Fprintln(a.out, "暂无仓库。")
+		a.out.println("暂无仓库。")
 		return nil
 	}
 	view := table{headers: []string{"ID", "名称", "路径", "关闭策略", "倒计时", "运行模式", "归属"}}
@@ -173,7 +173,7 @@ func (a *App) runRepoAdd(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(item)
 	}
-	fmt.Fprintf(a.out, "已创建仓库: %s (%s)\n", item.Name, item.ID)
+	a.out.printf("已创建仓库: %s (%s)\n", item.Name, item.ID)
 	return nil
 }
 
@@ -211,7 +211,7 @@ func (a *App) runRepoEdit(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(updated)
 	}
-	fmt.Fprintf(a.out, "已更新仓库: %s (%s)\n", updated.Name, updated.ID)
+	a.out.printf("已更新仓库: %s (%s)\n", updated.Name, updated.ID)
 	return nil
 }
 
@@ -234,7 +234,7 @@ func (a *App) runRepoDelete(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(result)
 	}
-	fmt.Fprintf(a.out, "已删除仓库: %s\n", result.ID)
+	a.out.printf("已删除仓库: %s\n", result.ID)
 	return nil
 }
 
@@ -257,21 +257,21 @@ func (a *App) runRepoReorder(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(map[string]any{"ok": true})
 	}
-	fmt.Fprintf(a.out, "已按新顺序保存 %d 个仓库。\n", len(ids))
+	a.out.printf("已按新顺序保存 %d 个仓库。\n", len(ids))
 	return nil
 }
 
 // printRepoDetail 以人类可读格式输出仓库详情。
 func printRepoDetail(a *App, item client.Repo) {
-	fmt.Fprintf(a.out, "ID      : %s\n", item.ID)
-	fmt.Fprintf(a.out, "名称    : %s\n", item.Name)
-	fmt.Fprintf(a.out, "路径    : %s\n", item.Path)
-	fmt.Fprintf(a.out, "终端    : %s\n", dashIfEmpty(item.ShellID))
-	fmt.Fprintf(a.out, "关闭策略: %s\n", dashIfEmpty(item.CloseMode))
-	fmt.Fprintf(a.out, "倒计时  : %s\n", countdownText(item.CountdownSeconds))
-	fmt.Fprintf(a.out, "运行模式: %s\n", dashIfEmpty(item.RunMode))
-	fmt.Fprintf(a.out, "进程归属: %s\n", dashIfEmpty(item.ProcessOwnership))
-	fmt.Fprintf(a.out, "创建时间: %s\n", dashIfEmpty(item.CreatedAt))
+	a.out.printf("ID      : %s\n", item.ID)
+	a.out.printf("名称    : %s\n", item.Name)
+	a.out.printf("路径    : %s\n", item.Path)
+	a.out.printf("终端    : %s\n", dashIfEmpty(item.ShellID))
+	a.out.printf("关闭策略: %s\n", dashIfEmpty(item.CloseMode))
+	a.out.printf("倒计时  : %s\n", countdownText(item.CountdownSeconds))
+	a.out.printf("运行模式: %s\n", dashIfEmpty(item.RunMode))
+	a.out.printf("进程归属: %s\n", dashIfEmpty(item.ProcessOwnership))
+	a.out.printf("创建时间: %s\n", dashIfEmpty(item.CreatedAt))
 	printPlaceholders(a, item.Placeholders)
 }
 

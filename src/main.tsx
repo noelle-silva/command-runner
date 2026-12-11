@@ -14,7 +14,6 @@ import { ConfirmDialog } from './components/ConfirmDialog'
 import { DeleteConfirmDialog } from './components/DeleteConfirmDialog'
 import { ExecutionSpacePage } from './components/ExecutionSpacePage'
 import { FolderDialog } from './components/FolderDialog'
-import { RepoCard } from './components/RepoCard'
 import { RepoDialog } from './components/RepoDialog'
 import { RepoGrid } from './components/RepoGrid'
 import { RepoPage } from './components/RepoPage'
@@ -34,7 +33,6 @@ import type {
   CollectionNode,
   CommandDraft,
   CommandItem,
-  DataDirStatus,
   DirectClient,
   ExternalAPIDraft,
   FwLaunchInfo,
@@ -442,13 +440,9 @@ function App() {
 
   const runCommand = React.useCallback(async (command: CommandItem, placeholderValues?: PlaceholderSelection) => {
     if (controlsDisabled) return
-    try {
-      await actions.runCommand(command.id, placeholderValues)
-      setSnack(`「${command.name}」已在独立窗口启动`)
-    } catch (e) {
-      // 失败向上抛：确认弹窗内展示错误并恢复按钮；直跑路径由 Snackbar 呈现。
-      throw e
-    }
+    // 失败向上抛：确认弹窗内展示错误并恢复按钮；直跑路径由 Snackbar 呈现。
+    await actions.runCommand(command.id, placeholderValues)
+    setSnack(`「${command.name}」已在独立窗口启动`)
   }, [actions.runCommand, controlsDisabled])
 
   // requestRunCommand 决定启动前是否需要弹窗：开启二次确认、或脚本里存在已注册占位符。
@@ -596,7 +590,6 @@ function App() {
             <QuickRunPage
               quickRuns={quickRuns}
               commands={commands}
-              repos={repos}
               disabled={controlsDisabled}
               onBack={() => setQuickRunView(false)}
               onCreate={() => setDialog({ kind: 'quick-run-create' })}

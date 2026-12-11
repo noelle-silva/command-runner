@@ -7,5 +7,6 @@
 ## 现有内容
 
 - `adapter.toml`（契约 4）：供 `eucli-cf` 在开分支时读取，按模板 `launch/launch.example.json` 渲染生成当前分支专用的 `launch/launch.local.json`（不进 Git）。配置项语义见 [launch/README.md](../launch/README.md)。
+- [`general-verification-tools/`](general-verification-tools/README.md)：长期验证原子目录（三语言静态检查与静态密钥扫描），由仓根 `eucli-run.json` 的 `atom-*` 动作与薄封装统一编排。
 
 <!-- edm-dep: .dev-tools/adapter.toml @ 05c02bea0a3d -->

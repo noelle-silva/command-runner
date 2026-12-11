@@ -1,10 +1,5 @@
 package cli
 
-import (
-	"fmt"
-	"io"
-)
-
 const globalFlagsHint = `全局参数（业务子命令均可使用，覆盖配置文件）:
   --config <路径>   指定配置文件路径
   --host <主机>     覆盖服务主机
@@ -13,8 +8,8 @@ const globalFlagsHint = `全局参数（业务子命令均可使用，覆盖配�
   --json            以 JSON 格式输出
 `
 
-func (a *App) printRootHelp(w io.Writer) {
-	fmt.Fprintf(w, `command-runner-cli %s — Command Runner 外部控制管理工具
+func (a *App) printRootHelp(w *printWriter) {
+	w.printf(`command-runner-cli %s — Command Runner 外部控制管理工具
 
 用法:
   command-runner-cli <命令> [子命令] [参数...]
@@ -49,8 +44,8 @@ func (a *App) printRootHelp(w io.Writer) {
 `, Version, globalFlagsHint)
 }
 
-func (a *App) printConfigHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli config <子命令> [参数...]
+func (a *App) printConfigHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli config <子命令> [参数...]
 
 管理 CLI 便携连接配置。配置文件解析优先级:
   1. --config <路径>
@@ -65,8 +60,8 @@ func (a *App) printConfigHelp(w io.Writer) {
 `)
 }
 
-func (a *App) printConfigSetHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法:
+func (a *App) printConfigSetHelp(w *printWriter) {
+	w.printf(`用法:
   command-runner-cli config set --port <端口> --key <Key> [--host <主机>] [--config <路径>]
   command-runner-cli config set <host|port|key> <值> [...]
 
@@ -78,29 +73,29 @@ func (a *App) printConfigSetHelp(w io.Writer) {
 `)
 }
 
-func (a *App) printConfigShowHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli config show [--json] [--config <路径>]
+func (a *App) printConfigShowHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli config show [--json] [--config <路径>]
 
 显示当前配置；API Key 会被打码，仅保留首尾各 4 位。
 `)
 }
 
-func (a *App) printConfigPathHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli config path [--config <路径>]
+func (a *App) printConfigPathHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli config path [--config <路径>]
 
 输出当前生效的配置文件路径。
 `)
 }
 
-func (a *App) printHealthHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli health [全局参数]
+func (a *App) printHealthHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli health [全局参数]
 
 检查 Command Runner 服务连通性与 API Key 是否有效。
 `)
 }
 
-func (a *App) printTerminalsHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli terminals list [全局参数]
+func (a *App) printTerminalsHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli terminals list [全局参数]
 
 列出服务端可用的终端（shellId 可用于命令的 --shell 参数）。
 
@@ -108,8 +103,8 @@ func (a *App) printTerminalsHelp(w io.Writer) {
 `)
 }
 
-func (a *App) printRepoHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli repo <子命令> [参数...]
+func (a *App) printRepoHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli repo <子命令> [参数...]
 
 仓库管理。
 
@@ -135,8 +130,8 @@ add / edit 参数:
 `)
 }
 
-func (a *App) printCommandHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli command <子命令> [参数...]
+func (a *App) printCommandHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli command <子命令> [参数...]
 
 命令管理（仅配置，不提供运行能力）。
 
@@ -170,8 +165,8 @@ add / edit 参数:
 `)
 }
 
-func (a *App) printCollectionHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli collection <子命令> [参数...]
+func (a *App) printCollectionHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli collection <子命令> [参数...]
 
 收藏夹管理。
 
@@ -188,8 +183,8 @@ func (a *App) printCollectionHelp(w io.Writer) {
 `)
 }
 
-func (a *App) printQuickRunHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法: command-runner-cli quick-run <子命令> [参数...]
+func (a *App) printQuickRunHelp(w *printWriter) {
+	w.printf(`用法: command-runner-cli quick-run <子命令> [参数...]
 
 快捷运行条目管理（仅配置，不提供运行能力）。
 

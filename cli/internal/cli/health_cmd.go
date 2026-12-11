@@ -1,7 +1,5 @@
 package cli
 
-import "fmt"
-
 func (a *App) runHealth(opts globalOptions, args []string) error {
 	fs := newFlagSet()
 	if err := a.parseFlags(fs, args, a.printHealthHelp); err != nil {
@@ -22,6 +20,6 @@ func (a *App) runHealth(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(health)
 	}
-	fmt.Fprintf(a.out, "服务正常\n  地址: %s\n  时间: %s\n", api.BaseURL(), health.Time)
+	a.out.printf("服务正常\n  地址: %s\n  时间: %s\n", api.BaseURL(), health.Time)
 	return nil
 }

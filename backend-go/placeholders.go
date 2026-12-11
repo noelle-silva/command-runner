@@ -52,7 +52,7 @@ func normalizePlaceholders(list []placeholder) ([]placeholder, error) {
 
 		valueMode, err := normalizePlaceholderValueMode(item.ValueMode)
 		if err != nil {
-			return nil, fmt.Errorf("占位符「%s」%s", name, err)
+			return nil, fmt.Errorf("占位符「%s」: %w", name, err)
 		}
 		values := make([]string, 0, len(item.Values))
 		if valueMode == placeholderValueModeSelect {

@@ -52,7 +52,7 @@ func (a *App) runCollectionList(opts globalOptions, args []string) error {
 		return a.writeJSON(map[string]any{"nodes": nodes})
 	}
 	if len(nodes) == 0 {
-		fmt.Fprintln(a.out, "暂无收藏夹。")
+		a.out.println("暂无收藏夹。")
 		return nil
 	}
 	ids := make([]string, 0, len(nodes))
@@ -103,7 +103,7 @@ func (a *App) runCollectionAdd(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(node)
 	}
-	fmt.Fprintf(a.out, "已创建收藏夹: %s (%s)\n", node.Name, node.ID)
+	a.out.printf("已创建收藏夹: %s (%s)\n", node.Name, node.ID)
 	return nil
 }
 
@@ -130,7 +130,7 @@ func (a *App) runCollectionRename(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(node)
 	}
-	fmt.Fprintf(a.out, "已重命名收藏夹: %s (%s)\n", node.Name, node.ID)
+	a.out.printf("已重命名收藏夹: %s (%s)\n", node.Name, node.ID)
 	return nil
 }
 
@@ -153,7 +153,7 @@ func (a *App) runCollectionDelete(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(result)
 	}
-	fmt.Fprintf(a.out, "已删除收藏夹: %s\n", result.ID)
+	a.out.printf("已删除收藏夹: %s\n", result.ID)
 	return nil
 }
 
@@ -188,6 +188,6 @@ func (a *App) runCollectionMove(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(map[string]any{"ok": true})
 	}
-	fmt.Fprintf(a.out, "已移动节点: %s\n", request.NodeID)
+	a.out.printf("已移动节点: %s\n", request.NodeID)
 	return nil
 }

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"strings"
 
 	"fast-window-command-runner-cli/internal/client"
@@ -63,7 +62,7 @@ func (a *App) runQuickRunList(opts globalOptions, args []string) error {
 		return a.writeJSON(map[string]any{"quickRuns": items})
 	}
 	if len(items) == 0 {
-		fmt.Fprintln(a.out, "暂无快捷运行条目。")
+		a.out.println("暂无快捷运行条目。")
 		return nil
 	}
 	view := table{headers: []string{"ID", "名称", "命令"}}
@@ -125,7 +124,7 @@ func (a *App) runQuickRunAdd(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(item)
 	}
-	fmt.Fprintf(a.out, "已创建快捷运行: %s (%s)\n", item.Name, item.ID)
+	a.out.printf("已创建快捷运行: %s (%s)\n", item.Name, item.ID)
 	return nil
 }
 
@@ -167,7 +166,7 @@ func (a *App) runQuickRunEdit(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(updated)
 	}
-	fmt.Fprintf(a.out, "已更新快捷运行: %s (%s)\n", updated.Name, updated.ID)
+	a.out.printf("已更新快捷运行: %s (%s)\n", updated.Name, updated.ID)
 	return nil
 }
 
@@ -190,14 +189,14 @@ func (a *App) runQuickRunDelete(opts globalOptions, args []string) error {
 	if opts.json {
 		return a.writeJSON(result)
 	}
-	fmt.Fprintf(a.out, "已删除快捷运行: %s\n", result.ID)
+	a.out.printf("已删除快捷运行: %s\n", result.ID)
 	return nil
 }
 
 func printQuickRunDetail(a *App, item client.QuickRun) {
-	fmt.Fprintf(a.out, "ID      : %s\n", item.ID)
-	fmt.Fprintf(a.out, "名称    : %s\n", item.Name)
-	fmt.Fprintf(a.out, "命令    : %s\n", dashIfEmpty(strings.Join(item.CommandIDs, ", ")))
-	fmt.Fprintf(a.out, "创建时间: %s\n", dashIfEmpty(item.CreatedAt))
-	fmt.Fprintf(a.out, "更新时间: %s\n", dashIfEmpty(item.UpdatedAt))
+	a.out.printf("ID      : %s\n", item.ID)
+	a.out.printf("名称    : %s\n", item.Name)
+	a.out.printf("命令    : %s\n", dashIfEmpty(strings.Join(item.CommandIDs, ", ")))
+	a.out.printf("创建时间: %s\n", dashIfEmpty(item.CreatedAt))
+	a.out.printf("更新时间: %s\n", dashIfEmpty(item.UpdatedAt))
 }

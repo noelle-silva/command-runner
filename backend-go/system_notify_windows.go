@@ -130,7 +130,7 @@ func startNotifyIcon() error {
 		data.uFlags = nifMessage | nifIcon | nifTip | nisHidden
 		ret, _, callErr := procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&data)))
 		if ret == 0 {
-			ready <- fmt.Errorf("Shell_NotifyIcon 注册失败: %v", callErr)
+			ready <- fmt.Errorf("Shell_NotifyIcon 注册失败: %w", callErr)
 			return
 		}
 		notifyState = notifyIconState{hwnd: hwnd, data: data}
@@ -158,7 +158,7 @@ func createNotifyWindow() (windows.HWND, error) {
 		0,
 	)
 	if hwnd == 0 {
-		return 0, fmt.Errorf("创建通知窗口失败: %v", callErr)
+		return 0, fmt.Errorf("创建通知窗口失败: %w", callErr)
 	}
 	return windows.HWND(hwnd), nil
 }

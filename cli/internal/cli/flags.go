@@ -87,36 +87,61 @@ func (f *flagSet) Parse(args []string) error {
 		if !ok {
 			return usageErrorf("未知参数: %s", arg)
 		}
-		if spec.kind == kindBool {
-			if !hasValue {
-				*spec.boolValue = true
-			} else {
-				parsed, err := strconv.ParseBool(value)
-				if err != nil {
-					return usageErrorf("参数 --%s 需要布尔值 (true/false): %s", name, value)
-				}
-				*spec.boolValue = parsed
-			}
-		} else {
-			if !hasValue {
-				if index+1 >= len(args) {
-					return usageErrorf("参数 --%s 缺少值", name)
-				}
-				index++
-				value = args[index]
-			}
-			switch spec.kind {
-			case kindString:
-				*spec.stringValue = value
-			case kindInt:
-				parsed, err := strconv.Atoi(value)
-				if err != nil {
-					return usageErrorf("参数 --%s 需要整数: %s", name, value)
-				}
-				*spec.intValue = parsed
-			}
+		consumed, err := spec.apply(args, index, value, hasValue)
+		if err != nil {
+			return err
 		}
+		index += consumed
 		f.changed[name] = true
+	}
+	return nil
+}
+
+// apply 解析一个已识别的 flag，返回额外消费的后续参数个数（0 或 1）。
+func (spec *flagSpec) apply(args []string, index int, value string, hasValue bool) (int, error) {
+	if spec.kind == kindBool {
+		return 0, spec.applyBool(value, hasValue)
+	}
+	if !hasValue {
+		if index+1 >= len(args) {
+			return 0, usageErrorf("参数 --%s 缺少值", spec.name)
+		}
+		value = args[index+1]
+	}
+	if err := spec.applyValue(value); err != nil {
+		return 0, err
+	}
+	if hasValue {
+		return 0, nil
+	}
+	return 1, nil
+}
+
+// applyBool 写入布尔参数：裸 --flag 视为 true，--flag=false 走显式解析。
+func (spec *flagSpec) applyBool(value string, hasValue bool) error {
+	if !hasValue {
+		*spec.boolValue = true
+		return nil
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return usageErrorf("参数 --%s 需要布尔值 (true/false): %s", spec.name, value)
+	}
+	*spec.boolValue = parsed
+	return nil
+}
+
+// applyValue 把字符串值写入字符串或整数参数。
+func (spec *flagSpec) applyValue(value string) error {
+	switch spec.kind {
+	case kindString:
+		*spec.stringValue = value
+	case kindInt:
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return usageErrorf("参数 --%s 需要整数: %s", spec.name, value)
+		}
+		*spec.intValue = parsed
 	}
 	return nil
 }
@@ -155,10 +180,7 @@ func splitFlag(arg string) (name, value string, hasValue, ok bool) {
 	if len(arg) < 2 || arg[0] != '-' {
 		return "", "", false, false
 	}
-	trimmed := arg[1:]
-	if strings.HasPrefix(trimmed, "-") {
-		trimmed = trimmed[1:]
-	}
+	trimmed := strings.TrimPrefix(arg[1:], "-")
 	if trimmed == "" || trimmed == "-" {
 		return "", "", false, false
 	}
