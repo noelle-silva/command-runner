@@ -11,6 +11,8 @@
 | [`verify-static-lint`](verify-static-lint/README.md) | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` | 三语言统一静态检查：`tsc --noEmit`、`eslint .`、`backend-go` / `cli` 双 Go 模块 `golangci-lint`、Rust `cargo clippy -- -D warnings`；`--rust-test` 复用同一零污染保护执行 Rust 单测 |
 | [`verify-secret-scan`](verify-secret-scan/README.md) | `node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs` | 静态密钥扫描：以仓根 `.gitleaks.toml`（继承上游默认规则集）扫描工作树、暂存区与全量历史，命中内容强制脱敏 |
 | [`verify-ui-light`](verify-ui-light/README.md) | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` | 轻量快检档界面自动化：`eucli-inst` 租约内拉起真实 Go 侧车与 Vite，无头 `playwright-cli` 完成注册仓库、创建命令与 reload 持久化回环 |
+| [`verify-ui-property`](verify-ui-property/README.md) | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` | 界面级随机属性探索：确定性 Mulberry32 序列驱动无头 `playwright-cli` 连续多步加权交互，逐步校验未捕获异常、`console error` 与主界面挂载不变量，失败时留存种子、轨迹与复现命令 |
+| `atom-test-property` | `pnpm run test:property` | 代码级属性测试：固定种子与运行次数，对 `src/` 高价值纯函数域验证幂等、置换不变、闭合范围与无异常崩溃等不变量 |
 | [`verify-desktop-silent`](verify-desktop-silent/README.md) | `node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs` | 完整静默实机档验收：租约内组装独立桌面副本，静默启动真实 Tauri 客户端，完成 Win32 隐藏窗口、真机 CDP 运行时与进程树/端口清零硬验收 |
 
 ## `eucli-run` 封装入口
@@ -20,7 +22,9 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-cli` → `atom-test-go` → `atom-test-rust` → `atom-test-secret-scan` | 构建脚本单测、前端单测、双 Go 模块单测、Rust 单测与密钥扫描单测 |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-cli` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-secret-scan` | 构建脚本单测、前端单测、双 Go 模块单测、Rust 单测、属性测试与密钥扫描单测 |
+| `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面快检与界面级随机属性探索 |
+| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 静态检查、属性测试与轻量界面快检的快速组合 |
 
 密钥扫描相关动作：
 
