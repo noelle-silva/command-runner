@@ -45,4 +45,4 @@ go -C cli test ./...
 ```
 
 <!-- edm-dep: eucli-cli.json @ 2184fe671ad4 -->
-<!-- edm-dep: cli/internal/cli/app.go @ ff59bbc3be81 -->
+<!-- edm-dep: cli/internal/cli/app.go @ 93fa7c429f1c -->
