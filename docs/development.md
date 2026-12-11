@@ -20,13 +20,15 @@ pnpm run apps:version:check  # 校验多处版本号一致性
 
 ## 自动化验证
 
+统一验证入口由仓根 `eucli-run.json` 声明：底层 `atom-*` 原子各自只做一件事，上层 `verify-*` 封装按动作名自由叠层、只做串行编排，真实契约以 `eucli-run.json` 为准。在仓库根运行：
+
 ```powershell
-go -C backend-go test ./...
-go -C cli test ./...
-cargo test --manifest-path src-tauri/Cargo.toml
-pnpm exec tsc --noEmit
-pnpm test
+eucli-run run command-runner verify-fast    # 快速闭环：静态检查 + 属性单测 + 轻量界面验收
+eucli-run run command-runner verify-all     # 整仓全量验收：静态检查 + 全部单测 + 界面快检 + 测试数据真机 + 桌面静默实机
+eucli-run run command-runner testdata-list  # 查看测试数据生成器预设与主题清单
 ```
+
+底层原子职责、封装叠层关系与测试数据生成器的完整参数，分别见 [开发工具说明](../.dev-tools/README.md)、[长期验证原子](../.dev-tools/general-verification-tools/README.md) 与 [测试数据生成器](../.dev-tools/eucli-testdata/README.md)。
 
 <!-- edm-dep: package.json @ afd059a200b2 -->
 <!-- edm-dep: fw-app.json @ b366f9e841e5 -->
